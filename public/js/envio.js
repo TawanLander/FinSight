@@ -1,5 +1,6 @@
 const TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
 const EXTENSOES_PERMITIDAS = [".xlsx", ".xls", ".csv"];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
 
 function obterElementosEnvio() {
     return {
@@ -83,7 +84,7 @@ async function enviarArquivo() {
         const formData = new FormData();
         formData.append("file", arquivo);
 
-        let resposta = await fetch("http://localhost:8080/bucket", {
+        let resposta = await fetch("http://S3_URL:8080/bucket", {
             method: "POST",
             credentials: "include",
             body: formData

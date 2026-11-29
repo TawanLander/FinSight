@@ -1,4 +1,5 @@
 let listaArquivos = [];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
 
 function formatarTamanho(tamanho) {
     if (tamanho === null || tamanho === undefined) {
@@ -62,7 +63,7 @@ function deletarArquivo(elementoBotao, idArquivo, nomeArquivo) {
         "Deletar",
         async function () {
             try {
-                let resposta = await fetch(`http://localhost:8080/bucket/${idArquivo}`, {
+                let resposta = await fetch(`http://S3_URL:8080/bucket/${idArquivo}`, {
                     method: "DELETE",
                     credentials: "include"
                 });
@@ -227,7 +228,7 @@ function buscarArquivo() {
 
 async function carregarHistorico() {
     try {
-        let resposta = await fetch("http://localhost:8080/bucket", { credentials: "include" });
+        let resposta = await fetch("http://S3_URL:8080/bucket", { credentials: "include" });
 
         if (!resposta.ok) {
             throw new Error("Erro ao consultar histórico.");
