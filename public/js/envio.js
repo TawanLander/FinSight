@@ -84,7 +84,7 @@ async function enviarArquivo() {
         const formData = new FormData();
         formData.append("file", arquivo);
 
-        let resposta = await fetch("http://S3_URL:8080/bucket", {
+        let resposta = await fetch(`${S3_URL}`, {
             method: "POST",
             credentials: "include",
             body: formData

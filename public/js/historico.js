@@ -63,7 +63,7 @@ function deletarArquivo(elementoBotao, idArquivo, nomeArquivo) {
         "Deletar",
         async function () {
             try {
-                let resposta = await fetch(`http://S3_URL:8080/bucket/${idArquivo}`, {
+                let resposta = await fetch(`${S3_URL}/${idArquivo}`, {
                     method: "DELETE",
                     credentials: "include"
                 });
@@ -228,7 +228,7 @@ function buscarArquivo() {
 
 async function carregarHistorico() {
     try {
-        let resposta = await fetch("http://S3_URL:8080/bucket", { credentials: "include" });
+        let resposta = await fetch(`${S3_URL}`, { credentials: "include" });
 
         if (!resposta.ok) {
             throw new Error("Erro ao consultar histórico.");
