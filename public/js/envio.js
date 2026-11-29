@@ -12,9 +12,7 @@ function obterElementosEnvio() {
 
 function validarArquivo(arquivo) {
     const ultimoPonto = arquivo.name.lastIndexOf(".");
-    const extensao = ultimoPonto >= 0
-        ? arquivo.name.slice(ultimoPonto).toLowerCase()
-        : "";
+    const extensao = ultimoPonto >= 0 ? arquivo.name.slice(ultimoPonto).toLowerCase() : "";
 
     if (!EXTENSOES_PERMITIDAS.includes(extensao)) {
         return "Formato inválido. Selecione um arquivo .xlsx, .xls ou .csv.";
@@ -68,13 +66,11 @@ async function enviarArquivo() {
         return;
     }
 
-    elementos.botaoEnviar.disabled = true;
-
     try {
-        const resposta = await fetch("/historico/arquivos", {
+        let resposta = await fetch("http://54.236.205.242:8080/bucket", {
             method: "POST",
             headers: {
-                "content-type": "application/json"
+                "Content-Type": "application/json"
             },
             body: JSON.stringify({
                 nomeArquivo: arquivo.name,
@@ -82,19 +78,19 @@ async function enviarArquivo() {
             })
         });
 
-        const dados = await resposta.json().catch(() => ({}));
-        if (!resposta.ok) {
-            throw new Error(dados.erro || "Não foi possível registrar o arquivo.");
-        }
+        if (resposta.ok) {
+            limparArquivoSelecionado();
+            mostrarPopup("Arquivo enviado com sucesso!", true);
 
-        limparArquivoSelecionado();
-        mostrarPopup("Seu arquivo foi enviado para processamento.", true, "Envio concluído");
-    } catch (erroEnvio) {
-        console.error("Erro ao registrar arquivo:", erroEnvio);
-        const mensagemErro = erroEnvio.message || "Erro ao conectar com o servidor.";
-        mostrarPopup(mensagemErro, false);
-    } finally {
-        elementos.botaoEnviar.disabled = false;
+            setTimeout(function () {
+                window.location.href = "historico.html";
+            }, 1500);
+        } else {
+            mostrarPopup("Erro ao enviar o arquivo.", false);
+        }
+    } catch (erro) {
+        console.log("Erro:", erro);
+        mostrarPopup("Erro ao conectar com o servidor.", false);
     }
 }
 
