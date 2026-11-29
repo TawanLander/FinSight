@@ -8,10 +8,6 @@ import school.sptech.s3.notification.model.NotificationPreferences;
 
 import java.util.List;
 
-/**
- * AGREGAÇÃO: agrega os Notifiers e o repositório de preferências, todos injetados
- * pelo Spring (existem independentemente deste service).
- */
 @Service
 public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
@@ -31,14 +27,13 @@ public class NotificationService {
             }
             NotificationPreferences preferences = preferencesRepository.find(notification.getUserId());
             if (!preferences.allows(notification.getEvent())) {
-                return; // central de notificações: desligado, ou evento não marcado
+                return;
             }
             notifiers.stream()
                     .filter(notifier -> notifier.isEnabledFor(preferences))
-                    .forEach(notifier -> notifier.send(notification));
+                    .forEach(notifier -> notifier.send(notification, preferences));
         } catch (Exception e) {
-            // Notificar nunca pode derrubar upload/delete
-            log.error("Falha ao processar notificação: {}", e.getMessage());
+            log.error("Falha ao processar notificação: {}", e.getClass().getSimpleName());
         }
     }
 }

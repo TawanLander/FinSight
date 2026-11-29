@@ -10,6 +10,7 @@ school\sptech\s3\notification\controller\NotificationPreferencesController$Event
 school\sptech\s3\notification\model\NotificationPreferences.class
 school\sptech\s3\notification\model\ErrorNotification.class
 school\sptech\s3\notification\Notifier.class
+school\sptech\s3\notification\controller\NotificationPreferencesController$TestRequest.class
 school\sptech\s3\bucket\controller\BucketController.class
 school\sptech\s3\notification\controller\AccountEventController$EventRequest.class
 school\sptech\s3\notification\SlackNotifier.class
@@ -19,6 +20,7 @@ school\sptech\s3\notification\controller\NotificationPreferencesController.class
 school\sptech\s3\notification\model\S3FileInfo.class
 school\sptech\s3\bucket\service\BucketService.class
 school\sptech\s3\notification\controller\AccountEventController.class
+school\sptech\s3\notification\SlackWebhook.class
 school\sptech\s3\notification\enums\SlackMessageType.class
 school\sptech\s3\notification\NotificationService.class
 school\sptech\s3\bucket\service\BucketService$StoredFile.class

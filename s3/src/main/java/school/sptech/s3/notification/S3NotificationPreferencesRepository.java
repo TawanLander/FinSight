@@ -43,9 +43,12 @@ public class S3NotificationPreferencesRepository implements NotificationPreferen
 
     @Override
     public void save(Integer userId, NotificationPreferences preferences) {
+        // Só grava webhook válido: além de segurança, impede quebra de linha/injeção no arquivo .properties
+        String webhook = SlackWebhook.isValid(preferences.getSlackWebhookUrl()) ? preferences.getSlackWebhookUrl() : "";
         String body = "notificationsEnabled=" + preferences.isNotificationsEnabled() + "\n"
                 + "slackEnabled=" + preferences.isSlackEnabled() + "\n"
-                + "events=" + preferences.getEvents().stream().map(Enum::name).collect(Collectors.joining(",")) + "\n";
+                + "events=" + preferences.getEvents().stream().map(Enum::name).collect(Collectors.joining(",")) + "\n"
+                + "slackWebhookUrl=" + webhook + "\n";
         s3.putObject(request -> request.bucket(bucket).key(key(userId)).contentType("text/plain"),
                 RequestBody.fromString(body));
     }
@@ -59,6 +62,7 @@ public class S3NotificationPreferencesRepository implements NotificationPreferen
         }
         boolean notifications = Boolean.parseBoolean(props.getProperty("notificationsEnabled", "true"));
         boolean slack = Boolean.parseBoolean(props.getProperty("slackEnabled", "true"));
+        String webhook = props.getProperty("slackWebhookUrl", "");
 
         List<NotificationEvent> events = new ArrayList<>();
         for (String name : props.getProperty("events", "").split(",")) {
@@ -70,7 +74,7 @@ public class S3NotificationPreferencesRepository implements NotificationPreferen
                 // evento removido/renomeado: ignora
             }
         }
-        return new NotificationPreferences(notifications, slack, events);
+        return new NotificationPreferences(notifications, slack, events, webhook);
     }
 
     private static String key(Integer userId) {

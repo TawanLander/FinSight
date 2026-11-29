@@ -148,6 +148,52 @@
 
                         <div class="cabecalho-grupo">
                             <div class="icone-grupo">
+                                <span>🔗</span>
+                            </div>
+
+                            <div>
+                                <h3>Conexão com o seu Slack</h3>
+                                <p>
+                                    Cada pessoa recebe os avisos no próprio Slack.
+                                    Cole aqui o link do seu webhook de entrada.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="area-webhook">
+
+                            <p id="status-webhook" class="status-webhook"></p>
+
+                            <label for="campoWebhook" class="rotulo-webhook">URL do webhook</label>
+                            <input type="text" id="campoWebhook" class="campo-webhook"
+                                placeholder="https://hooks.slack.com/services/..." inputmode="url"
+                                autocomplete="off" spellcheck="false" maxlength="300" disabled>
+
+                            <p class="ajuda-webhook">
+                                Não tem um? No Slack, crie um app, ative os <em>Incoming Webhooks</em> e
+                                adicione um webhook ao canal (ou conversa) onde quer receber os avisos.
+                                <a href="https://api.slack.com/messaging/webhooks" target="_blank"
+                                    rel="noopener noreferrer">Como criar um webhook</a>
+                            </p>
+
+                            <div class="acoes-webhook">
+                                <button type="button" id="btn-testar-webhook" class="btn btn-vazado btn-pequeno">
+                                    Enviar teste
+                                </button>
+                                <button type="button" id="btn-remover-webhook" class="btn btn-vazado btn-pequeno"
+                                    style="display: none;">
+                                    Remover webhook
+                                </button>
+                            </div>
+
+                        </div>
+                    </div>
+
+
+                    <div class="grupo-notificacoes">
+
+                        <div class="cabecalho-grupo">
+                            <div class="icone-grupo">
                                 <span>📥</span>
                             </div>
 

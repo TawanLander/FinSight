@@ -1,31 +1,35 @@
 package school.sptech.s3.notification.controller;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import school.sptech.s3.notification.NotificationPreferencesRepository;
+import school.sptech.s3.notification.SlackNotifier;
+import school.sptech.s3.notification.SlackWebhook;
 import school.sptech.s3.notification.enums.NotificationEvent;
+import school.sptech.s3.notification.enums.SlackMessageType;
 import school.sptech.s3.notification.model.NotificationPreferences;
+import school.sptech.s3.notification.model.SlackMessage;
 
 import java.util.Arrays;
 import java.util.List;
 
-/** Endpoints usados pela tela "Central de notificações". */
 @RestController
 @RequestMapping("/notificacoes/config")
 public class NotificationPreferencesController {
     private final NotificationPreferencesRepository repository;
-    private final boolean slackConfigured;
+    private final SlackNotifier slackNotifier;
 
     public NotificationPreferencesController(NotificationPreferencesRepository repository,
-                                             @Value("${slack.webhook-url:}") String webhookUrl,
-                                             @Value("${slack.enabled:true}") boolean slackEnabledOnServer) {
+                                             SlackNotifier slackNotifier) {
         this.repository = repository;
-        this.slackConfigured = slackEnabledOnServer && webhookUrl != null && !webhookUrl.isBlank();
+        this.slackNotifier = slackNotifier;
     }
 
     @GetMapping
@@ -33,14 +37,41 @@ public class NotificationPreferencesController {
         return toResponse(repository.find(userId));
     }
 
-    /** Salva a configuração (POST porque o CORS do projeto só libera GET/POST/DELETE). */
     @PostMapping
     public PreferencesResponse save(@AuthenticationPrincipal Integer userId,
                                     @RequestBody PreferencesRequest body) {
+        String webhook = repository.find(userId).getSlackWebhookUrl();
+        if (body.slackWebhookUrl() != null) {
+            String sent = body.slackWebhookUrl().trim();
+            if (!sent.isEmpty() && !SlackWebhook.isValid(sent)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook do Slack inválido");
+            }
+            webhook = sent;
+        }
+
         var preferences = new NotificationPreferences(
-                body.notificationsEnabled(), body.slackEnabled(), body.events());
+                body.notificationsEnabled(), body.slackEnabled(), body.events(), webhook);
         repository.save(userId, preferences);
         return toResponse(preferences);
+    }
+
+    @PostMapping("/teste")
+    public ResponseEntity<Void> test(@AuthenticationPrincipal Integer userId,
+                                     @RequestBody(required = false) TestRequest body) {
+        String webhook = (body != null && body.slackWebhookUrl() != null && !body.slackWebhookUrl().isBlank())
+                ? body.slackWebhookUrl().trim()
+                : repository.find(userId).getSlackWebhookUrl();
+
+        if (!SlackWebhook.isValid(webhook)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook do Slack inválido ou não cadastrado");
+        }
+
+        var message = new SlackMessage("Teste de notificação",
+                "Seu Slack está conectado ao FinSight.", SlackMessageType.SUCCESS);
+        if (!slackNotifier.sendTo(webhook, message)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O Slack não aceitou a mensagem de teste");
+        }
+        return ResponseEntity.noContent().build();
     }
 
     private PreferencesResponse toResponse(NotificationPreferences p) {
@@ -48,15 +79,18 @@ public class NotificationPreferencesController {
                 .map(e -> new EventOption(e.name(), e.getLabel()))
                 .toList();
         return new PreferencesResponse(p.isNotificationsEnabled(), p.isSlackEnabled(),
-                List.copyOf(p.getEvents()), available, slackConfigured);
+                List.copyOf(p.getEvents()), available,
+                p.hasSlackWebhook(), SlackWebhook.mask(p.getSlackWebhookUrl()));
     }
 
     public record PreferencesRequest(boolean notificationsEnabled, boolean slackEnabled,
-                                     List<NotificationEvent> events) {}
+                                     List<NotificationEvent> events, String slackWebhookUrl) {}
+
+    public record TestRequest(String slackWebhookUrl) {}
 
     public record EventOption(String id, String label) {}
 
     public record PreferencesResponse(boolean notificationsEnabled, boolean slackEnabled,
                                       List<NotificationEvent> events, List<EventOption> availableEvents,
-                                      boolean slackConfiguredOnServer) {}
+                                      boolean slackWebhookConfigured, String slackWebhookMasked) {}
 }
