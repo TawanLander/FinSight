@@ -33,20 +33,25 @@ class S3ApplicationTests {
     void authenticatesOnlyValidAccessTokens(@Autowired WebApplicationContext context) throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         mvc.perform(get("/principal")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/principal").header("access_token", "invalid")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/principal").header("access_token", token(42, -60, TEST_SECRET)))
+        mvc.perform(get("/principal").header("accessToken", "invalid")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/principal").header("accessToken", token(42, -60, TEST_SECRET)))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/principal").header("access_token", token("42", 60, TEST_SECRET)))
+        mvc.perform(get("/principal").header("accessToken", token("42", 60, TEST_SECRET)))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/principal").header("access_token", token(42, 60, TEST_SECRET + "-wrong")))
+        mvc.perform(get("/principal").header("accessToken", token(42, 60, TEST_SECRET + "-wrong")))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/principal").header("access_token", token(42, 60, TEST_SECRET)))
+        mvc.perform(get("/principal").header("accessToken", token(42, 60, TEST_SECRET)))
                 .andExpect(status().isOk())
                 .andExpect(content().string("42"));
-        mvc.perform(get("/principal").cookie(new Cookie("access_token", token(42, 60, TEST_SECRET))))
+        mvc.perform(get("/principal").cookie(new Cookie("accessToken", token(42, 60, TEST_SECRET))))
                 .andExpect(status().isOk())
                 .andExpect(content().string("42"));
-        mvc.perform(get("/principal").cookie(new Cookie("access_token", "invalid")))
+        mvc.perform(get("/principal").cookie(new Cookie("accessToken", "invalid")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/principal").header("Authorization", "Bearer " + token(42, 60, TEST_SECRET)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("42"));
+        mvc.perform(get("/principal").header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized());
     }
 

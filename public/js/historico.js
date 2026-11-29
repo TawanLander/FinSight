@@ -1,4 +1,5 @@
 let listaArquivos = [];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
 
 function formatarTamanho(tamanho) {
     if (tamanho === null || tamanho === undefined) {
@@ -62,8 +63,9 @@ function deletarArquivo(elementoBotao, idArquivo, nomeArquivo) {
         "Deletar",
         async function () {
             try {
-                let resposta = await fetch(`http://54.236.205.242:8080/bucket/${idArquivo}`, {
-                    method: "DELETE"
+                let resposta = await fetch(`${S3_URL}/${idArquivo}`, {
+                    method: "DELETE",
+                    credentials: "include"
                 });
 
                 if (resposta.ok) {
@@ -226,14 +228,22 @@ function buscarArquivo() {
 
 async function carregarHistorico() {
     try {
-        let resposta = await fetch("http://54.236.205.242:8080/bucket");
+        let resposta = await fetch(`${S3_URL}`, { credentials: "include" });
 
         if (!resposta.ok) {
             throw new Error("Erro ao consultar histórico.");
         }
 
         let arquivos = await resposta.json();
-        listaArquivos = arquivos;
+        // o S3 devolve {id, size, lastModified, nome?}; a tela usa nome_arquivo, tamanho_arquivo e data_hora_envio
+        listaArquivos = arquivos.map(function (a) {
+            return {
+                id: a.id,
+                nome_arquivo: a.nome || a.nome_arquivo || null,
+                tamanho_arquivo: a.size,
+                data_hora_envio: a.lastModified
+            };
+        });
 
         if (listaArquivos.length === 0) {
             mostrarMensagemHistorico(

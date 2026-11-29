@@ -1,5 +1,6 @@
 const TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
 const EXTENSOES_PERMITIDAS = [".xlsx", ".xls", ".csv"];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
 
 function obterElementosEnvio() {
     return {
@@ -51,6 +52,19 @@ function limparArquivoSelecionado() {
     elementos.nomeArquivo.textContent = "Nenhum arquivo selecionado.";
 }
 
+function mensagemErroEnvio(status) {
+    if (status === 401 || status === 403) {
+        return "Sua sessão expirou. Faça login novamente para enviar o arquivo.";
+    }
+    if (status === 413) {
+        return "O arquivo é muito grande. O tamanho máximo é 10 MB.";
+    }
+    if (status === 415 || status === 400) {
+        return "Não foi possível enviar este arquivo. Verifique o formato e tente novamente.";
+    }
+    return "Não foi possível enviar o arquivo agora. Tente novamente em alguns instantes.";
+}
+
 async function enviarArquivo() {
     const elementos = obterElementosEnvio();
     const arquivo = elementos.campoArquivo.files[0];
@@ -67,15 +81,13 @@ async function enviarArquivo() {
     }
 
     try {
-        let resposta = await fetch("http://54.236.205.242:8080/bucket", {
+        const formData = new FormData();
+        formData.append("file", arquivo);
+
+        let resposta = await fetch(`${S3_URL}`, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                nomeArquivo: arquivo.name,
-                tamanhoArquivo: arquivo.size
-            })
+            credentials: "include",
+            body: formData
         });
 
         if (resposta.ok) {
@@ -86,7 +98,8 @@ async function enviarArquivo() {
                 window.location.href = "historico.html";
             }, 1500);
         } else {
-            mostrarPopup("Erro ao enviar o arquivo.", false);
+            console.error("Falha no envio. Status HTTP:", resposta.status);
+            mostrarPopup(mensagemErroEnvio(resposta.status), false);
         }
     } catch (erro) {
         console.log("Erro:", erro);
