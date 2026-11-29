@@ -51,6 +51,19 @@ function limparArquivoSelecionado() {
     elementos.nomeArquivo.textContent = "Nenhum arquivo selecionado.";
 }
 
+function mensagemErroEnvio(status) {
+    if (status === 401 || status === 403) {
+        return "Sua sessão expirou. Faça login novamente para enviar o arquivo.";
+    }
+    if (status === 413) {
+        return "O arquivo é muito grande. O tamanho máximo é 10 MB.";
+    }
+    if (status === 415 || status === 400) {
+        return "Não foi possível enviar este arquivo. Verifique o formato e tente novamente.";
+    }
+    return "Não foi possível enviar o arquivo agora. Tente novamente em alguns instantes.";
+}
+
 async function enviarArquivo() {
     const elementos = obterElementosEnvio();
     const arquivo = elementos.campoArquivo.files[0];
@@ -70,8 +83,7 @@ async function enviarArquivo() {
         const formData = new FormData();
         formData.append("file", arquivo);
 
-        // sem definir Content-Type: o navegador gera o boundary do multipart
-        let resposta = await fetch("http://54.236.205.242:8080/bucket", {
+        let resposta = await fetch("http://localhost:8080/bucket", {
             method: "POST",
             credentials: "include",
             body: formData
@@ -85,7 +97,8 @@ async function enviarArquivo() {
                 window.location.href = "historico.html";
             }, 1500);
         } else {
-            mostrarPopup(resposta.status === 401 ? "Sessão expirada. Faça login novamente." : "Erro ao enviar o arquivo (" + resposta.status + ").", false);
+            console.error("Falha no envio. Status HTTP:", resposta.status);
+            mostrarPopup(mensagemErroEnvio(resposta.status), false);
         }
     } catch (erro) {
         console.log("Erro:", erro);
