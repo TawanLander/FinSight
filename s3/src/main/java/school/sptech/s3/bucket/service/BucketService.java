@@ -61,8 +61,22 @@ public class BucketService {
                 .contents().stream()
                 .filter(object -> !object.key().endsWith("/"))
                 .map(object -> new StoredFile(object.key().substring(prefix.length()),
-                        object.size(), object.lastModified()))
+                        nomeOriginal(object.key()), object.size(), object.lastModified()))
                 .toList();
+    }
+
+    private String nomeOriginal(String key) {
+        try {
+            String disposition = s3.headObject(request -> request.bucket(bucket).key(key)).contentDisposition();
+            if (disposition != null && !disposition.isBlank()) {
+                String nome = ContentDisposition.parse(disposition).getFilename();
+                if (nome != null && !nome.isBlank()) {
+                    return nome;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     public ResponseInputStream<GetObjectResponse> download(Integer userId, UUID id) {
@@ -81,5 +95,6 @@ public class BucketService {
         return userId + "/arquivos/";
     }
 
-    public record StoredFile(String id, long size, Instant lastModified) {}
+    public record StoredFile(String id, String nome, long size, Instant lastModified) {
+    }
 }

@@ -45,7 +45,7 @@ public class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${CORS_ORIGIN:http://54.236.205.242:3333}") String origin) {
+            @Value("${CORS_ORIGIN:http://34.226.195.206:3333}") String origin) {
         var config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(origin.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
