@@ -62,7 +62,7 @@ function deletarArquivo(elementoBotao, idArquivo, nomeArquivo) {
         "Deletar",
         async function () {
             try {
-                let resposta = await fetch(`http://localhost:8080/bucket/${idArquivo}`, {
+                let resposta = await fetch(`http://54.236.205.242:8080/bucket/${idArquivo}`, {
                     method: "DELETE"
                 });
 
@@ -226,7 +226,7 @@ function buscarArquivo() {
 
 async function carregarHistorico() {
     try {
-        let resposta = await fetch("http://localhost:8080/bucket");
+        let resposta = await fetch("http://54.236.205.242:8080/bucket");
 
         if (!resposta.ok) {
             throw new Error("Erro ao consultar histórico.");
