@@ -6,6 +6,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import school.sptech.s3.notification.NotificationService;
+import school.sptech.s3.notification.model.DeleteNotification;
+import school.sptech.s3.notification.model.ErrorNotification;
+import school.sptech.s3.notification.model.S3FileInfo;
+import school.sptech.s3.notification.model.UploadNotification;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -22,13 +27,16 @@ import java.util.UUID;
 public class BucketService {
     private final S3Client s3;
     private final String bucket;
+    private final NotificationService notificationService;
 
-    public BucketService(S3Client s3, @Value("${S3_BUCKET}") String bucket) {
+    public BucketService(S3Client s3, @Value("${S3_BUCKET}") String bucket,
+                         NotificationService notificationService) {
         if (bucket.isBlank()) {
             throw new IllegalArgumentException("S3_BUCKET must be configured");
         }
         this.s3 = s3;
         this.bucket = bucket;
+        this.notificationService = notificationService;
     }
 
     public UUID upload(Integer userId, MultipartFile file) throws IOException {
@@ -51,7 +59,12 @@ public class BucketService {
                             .contentDisposition(disposition)
                             .contentType("application/octet-stream"),
                     RequestBody.fromInputStream(stream, file.getSize()));
+        } catch (IOException | RuntimeException e) {
+            notificationService.notifyAll(new ErrorNotification("upload S3", e.getMessage(), userId));
+            throw e;
         }
+        notificationService.notifyAll(new UploadNotification(
+                new S3FileInfo(bucket, prefix(userId) + id, filename, file.getSize()), userId));
         return id;
     }
 
@@ -88,7 +101,9 @@ public class BucketService {
     }
 
     public void delete(Integer userId, UUID id) {
-        s3.deleteObject(request -> request.bucket(bucket).key(prefix(userId) + id));
+        String key = prefix(userId) + id;
+        s3.deleteObject(request -> request.bucket(bucket).key(key));
+        notificationService.notifyAll(new DeleteNotification(bucket, key, userId));
     }
 
     private static String prefix(Integer userId) {
