@@ -3,3 +3,10 @@ spring:
     import: "optional:file:./.env[.properties]"
   application:
     name: s3
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: ${SERVER_PORT:8080}

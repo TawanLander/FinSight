@@ -1,9 +1,11 @@
 package school.sptech.s3.config;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -15,6 +17,9 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.util.WebUtils;
 
 import javax.crypto.spec.SecretKeySpec;
@@ -26,22 +31,31 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource
-                        .bearerTokenResolver(request -> {
-                            String token = request.getHeader("access_token");
-                            if (!StringUtils.hasText(token)) {
-                                var cookie = WebUtils.getCookie(request, "access_token");
-                                token = cookie == null ? null : cookie.getValue();
-                            }
-                            return StringUtils.hasText(token) ? token : null;
-                        })
+                        .bearerTokenResolver(SecurityConfig::resolveToken)
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(SecurityConfig::authenticate)))
                 .build();
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(
+            @Value("${CORS_ORIGIN:http://54.236.205.242:3333}") String origin) {
+        var config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of(origin.split(",")));
+        config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of("Content-Disposition", "Location"));
+        config.setAllowCredentials(true);
+
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
     }
 
     @Bean
@@ -55,6 +69,26 @@ public class SecurityConfig {
         var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         decoder.setJwtValidator(new JwtTimestampValidator(Duration.ZERO));
         return decoder;
+    }
+
+    private static String resolveToken(HttpServletRequest request) {
+        // 1) cookie gravado pelo Node no login
+        var cookie = WebUtils.getCookie(request, "accessToken");
+        if (cookie != null && StringUtils.hasText(cookie.getValue())) {
+            return cookie.getValue();
+        }
+        // 2) header accessToken (cabecalhos nao diferenciam maiusculas)
+        String header = request.getHeader("accessToken");
+        if (StringUtils.hasText(header)) {
+            return header;
+        }
+        // 3) Authorization: Bearer <token>
+        String auth = request.getHeader("Authorization");
+        if (StringUtils.hasText(auth) && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = auth.substring(7).trim();
+            return StringUtils.hasText(token) ? token : null;
+        }
+        return null;
     }
 
     private static UsernamePasswordAuthenticationToken authenticate(Jwt jwt) {
