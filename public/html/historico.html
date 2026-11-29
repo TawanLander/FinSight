@@ -16,7 +16,7 @@
   <script src="../js/usuario.js"></script>
 </head>
 
-<body onload="carregarUsuario()">
+<body>
 
   <button type="button" id="btn-menu-mobile" class="btn-menu-mobile" aria-label="Abrir menu">
     <span></span><span></span><span></span>
@@ -87,6 +87,15 @@
         </div>
       </div>
 
+      <div class="barra-filtros">
+        <div class="item-filtro-busca">
+          <label for="campo-busca" class="rotulo-filtro">Buscar arquivo</label>
+          <div class="grupo-busca">
+            <input type="search" id="campo-busca" class="campo-busca" placeholder="Digite o nome do arquivo…" oninput="buscarArquivo()" autocomplete="off">
+          </div>
+        </div>
+      </div>
+
       <div class="painel-conteudo">
         <div class="conteiner-tabela">
           <table class="tabela-dados" id="tabela-historico">
@@ -95,11 +104,12 @@
                 <th>Nome</th>
                 <th>Data</th>
                 <th>Tamanho</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="corpo-tabela-historico">
               <tr>
-                <td colspan="3">Carregando histórico...</td>
+                <td colspan="4">Carregando histórico...</td>
               </tr>
             </tbody>
           </table>

@@ -132,7 +132,51 @@
 .acoes-linha {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+}
+
+.btn-acao-tabela {
+  background-color: transparent;
+  border: 1px solid var(--cor-borda);
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: var(--arredondamento-pequeno);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: var(--transicao-suave);
+  color: var(--texto-principal);
+  font-family: inherit;
+}
+
+.btn-acao-tabela svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.btn-acao-tabela.btn-baixar {
+  color: var(--cor-secundaria);
+  border-color: rgba(6, 182, 212, 0.4);
+}
+
+.btn-acao-tabela.btn-baixar:hover {
+  border-color: var(--cor-secundaria);
+  background-color: rgba(6, 182, 212, 0.12);
+  color: #38bdf8;
+}
+
+.btn-acao-tabela.btn-deletar {
+  color: var(--cor-perigo);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.btn-acao-tabela.btn-deletar:hover {
+  border-color: var(--cor-perigo);
+  background-color: rgba(239, 68, 68, 0.12);
+  color: #f87171;
 }
 
 .link-acao {
