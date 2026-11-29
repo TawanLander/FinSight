@@ -67,7 +67,7 @@ async function enviarArquivo() {
     }
 
     try {
-        let resposta = await fetch("/historico/arquivos", {
+        let resposta = await fetch("http://localhost:8080/bucket", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
