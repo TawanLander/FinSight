@@ -2,6 +2,7 @@ const usuariosModel = require("../models/usuariosModel");
 const bcrypt = require("bcrypt");
 const authModel = require("../models/authModel");
 const { isEmailAndPasswordValid } = require("../utils/verificadores");
+const { notificarEvento } = require("../utils/notificarS3");
 
 async function carregar(req, res) {
   try {
@@ -199,6 +200,8 @@ async function atualizarPerfil(req, res) {
       genero: genero || null,
     });
 
+    notificarEvento(req, "PROFILE_UPDATED");
+
     return res.status(200).json({
       mensagem: "Perfil atualizado com sucesso!",
     });
@@ -241,6 +244,8 @@ async function alterarSenha(req, res) {
     const senhaHash = await bcrypt.hash(novaSenha, 10);
 
     await usuariosModel.alterarSenha(idUsuario, senhaHash);
+
+    notificarEvento(req, "PASSWORD_CHANGED");
 
     return res.status(200).json({
       mensagem: "Senha alterada com sucesso!",

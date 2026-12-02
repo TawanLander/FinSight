@@ -10,3 +10,6 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+slack:
+  enabled: ${SLACK_ENABLED:true}
