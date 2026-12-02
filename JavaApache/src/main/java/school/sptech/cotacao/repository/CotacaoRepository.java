@@ -1,6 +1,10 @@
 package school.sptech.cotacao.repository;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import school.sptech.LogRepository;
 import school.sptech.apache.CotacaoImport;
 
 import java.math.BigDecimal;
@@ -10,25 +14,41 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public class CotacaoRepository {
 
     private final DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private static final int TAMANHO_LOTE = 5000;
     private final JdbcTemplate jdbcTemplate;
+    private final LogRepository logs;
+    private final TransactionTemplate transacao;
 
     public CotacaoRepository(JdbcTemplate jdbcTemplate){
         this.jdbcTemplate = jdbcTemplate;
+        this.logs = new LogRepository(jdbcTemplate);
+        this.transacao = new TransactionTemplate(
+                new DataSourceTransactionManager(Objects.requireNonNull(jdbcTemplate.getDataSource())));
     }
 
     public void insert(String ticker, LocalDate dataFechamento, BigDecimal precoMax, BigDecimal precoMin, BigDecimal volatilidade){
+        insert(ticker, dataFechamento, precoMax, precoMin, volatilidade, null);
+    }
+
+    public void insert(String ticker, LocalDate dataFechamento, BigDecimal precoMax, BigDecimal precoMin,
+                       BigDecimal volatilidade, String arquivo) {
+        executarImportacao(() -> inserirCotacao(ticker, dataFechamento, precoMax, precoMin, volatilidade, arquivo), arquivo);
+    }
+
+    private void inserirCotacao(String ticker, LocalDate dataFechamento, BigDecimal precoMax, BigDecimal precoMin,
+                               BigDecimal volatilidade, String arquivo) {
         List<Long> tickets = jdbcTemplate.queryForList("select id from tickets where ticker = ?", Long.class, ticker);
 
         Long idTicket;
 
         if(tickets.isEmpty()){
             System.out.printf("Ticker não existia, criando novo Ticker: %s\n", ticker);
-            jdbcTemplate.update("insert into tickets (ticker) values (?)", ticker);
+            criarTicker(ticker, arquivo);
             idTicket = jdbcTemplate.queryForObject("select id from tickets where ticker = ?", Long.class, ticker);
             System.out.printf("Ticker criado às %s\n", LocalDateTime.now().format(fmt));
         } else {
@@ -37,17 +57,27 @@ public class CotacaoRepository {
 
         jdbcTemplate.update("insert into cotacao_historico (id_tickets, data_fechamento, preco_max, preco_min, preco_adj_close) values (?, ?, ?, ?, ?)",
                 idTicket, dataFechamento, precoMax, precoMin, volatilidade);
+        logs.registrar("cotacao_historico", "INSERT",
+                LogRepository.cotacao(ticker, dataFechamento, "SUCESSO") + contextoArquivo(arquivo));
 
         System.out.printf("Nova cotação inserida com sucesso!\nData: %s\n", LocalDateTime.now().format(fmt));
     }
 
     public void insertBatch(List<CotacaoImport> cotacoes) {
+        insertBatch(cotacoes, null);
+    }
+
+    public void insertBatch(List<CotacaoImport> cotacoes, String arquivo) {
+        executarImportacao(() -> inserirLote(cotacoes, arquivo), arquivo);
+    }
+
+    private void inserirLote(List<CotacaoImport> cotacoes, String arquivo) {
         String sql = "INSERT INTO cotacao_historico (id_tickets, data_fechamento, preco_max, preco_min, preco_adj_close) VALUES (?, ?, ?, ?, ?)"; // o mesmo SQL do seu insert atual
         Map<String, Long> existentes = carregarTickets();
         List<String> faltantes = cotacoes.stream().map(CotacaoImport::ticker).distinct().filter(t -> !existentes.containsKey(t)).toList();
 
         for (String faltante : faltantes) {
-            jdbcTemplate.update("insert into tickets (ticker) values (?)", faltante);
+            criarTicker(faltante, arquivo);
         }
 
         Map<String, Long> ids = faltantes.isEmpty() ? existentes : carregarTickets();
@@ -59,8 +89,46 @@ public class CotacaoRepository {
             ps.setBigDecimal(4, c.precoMin());
             ps.setBigDecimal(5, c.volatilidade());
         });
+        logs.registrarCotacoes(cotacoes.stream()
+                .map(c -> LogRepository.cotacao(c.ticker(), c.dataFechamento(), "SUCESSO") + contextoArquivo(arquivo))
+                .toList());
+        logs.registrar("cotacao_historico", "INSERT",
+                "IMPORTAR_LOTE | resultado=SUCESSO | cotacoes=" + cotacoes.size() + contextoArquivo(arquivo));
 
         System.out.printf("Lote de %d inseridos! Data: %s\n", cotacoes.size(), LocalDateTime.now().format(fmt));
+    }
+
+    private void criarTicker(String ticker, String arquivo) {
+        try {
+            jdbcTemplate.update("insert into tickets (ticker) values (?)", ticker);
+        } catch (DataAccessException e) {
+            throw new FalhaCriarTicker(ticker, e);
+        }
+        logs.registrar("tickets", "INSERT", "INSERIR_TICKER | resultado=SUCESSO | ticker=" + ticker
+                + contextoArquivo(arquivo));
+    }
+
+    private void executarImportacao(Runnable operacao, String arquivo) {
+        try {
+            transacao.executeWithoutResult(status -> operacao.run());
+        } catch (FalhaCriarTicker e) {
+            logs.registrar("tickets", "INSERT", "INSERIR_TICKER | resultado=FALHA | ticker=" + e.ticker
+                    + " | erro=" + e.getCause().getClass().getSimpleName() + contextoArquivo(arquivo));
+            throw e;
+        }
+    }
+
+    private static class FalhaCriarTicker extends RuntimeException {
+        private final String ticker;
+
+        private FalhaCriarTicker(String ticker, DataAccessException causa) {
+            super(causa);
+            this.ticker = ticker;
+        }
+    }
+
+    private static String contextoArquivo(String arquivo) {
+        return arquivo == null ? "" : " | arquivo=" + arquivo;
     }
 
     private Map<String, Long> carregarTickets() {
