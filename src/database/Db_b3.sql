@@ -63,6 +63,17 @@ CREATE TABLE historico_upload (
         REFERENCES empresa(id)
 );
 
+CREATE TABLE importacao_planilha (
+    chave_objeto VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    hash_sha256 CHAR(64) NOT NULL UNIQUE,
+    importado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_importacao_planilha_usuario
+        FOREIGN KEY (usuario_id)
+        REFERENCES usuario(id)
+);
+
 CREATE TABLE logs (
     id INT AUTO_INCREMENT PRIMARY KEY,
     tabela_referencia VARCHAR(100),

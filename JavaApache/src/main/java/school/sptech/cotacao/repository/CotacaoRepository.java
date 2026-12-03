@@ -1,6 +1,7 @@
 package school.sptech.cotacao.repository;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 public class CotacaoRepository {
 
@@ -71,6 +73,34 @@ public class CotacaoRepository {
         executarImportacao(() -> inserirLote(cotacoes, arquivo), arquivo);
     }
 
+    public boolean arquivoImportado(String chave) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM importacao_planilha WHERE chave_objeto = ?)",
+                Boolean.class, chave));
+    }
+
+    public boolean conteudoImportado(String hash) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM importacao_planilha WHERE hash_sha256 = ?)",
+                Boolean.class, hash));
+    }
+
+    public boolean importarPlanilha(String chave, int usuarioId, String hash,
+                                   String arquivo, List<CotacaoImport> cotacoes) {
+        return executarImportacao(() -> {
+            try {
+                jdbcTemplate.update("""
+                        INSERT INTO importacao_planilha (chave_objeto, usuario_id, hash_sha256)
+                        VALUES (?, ?, ?)
+                        """, chave, usuarioId, hash);
+            } catch (DuplicateKeyException duplicado) {
+                return false;
+            }
+            inserirLote(cotacoes, arquivo);
+            return true;
+        }, arquivo);
+    }
+
     private void inserirLote(List<CotacaoImport> cotacoes, String arquivo) {
         String sql = "INSERT INTO cotacao_historico (id_tickets, data_fechamento, preco_max, preco_min, preco_adj_close) VALUES (?, ?, ?, ?, ?)"; // o mesmo SQL do seu insert atual
         Map<String, Long> existentes = carregarTickets();
@@ -109,8 +139,15 @@ public class CotacaoRepository {
     }
 
     private void executarImportacao(Runnable operacao, String arquivo) {
+        executarImportacao(() -> {
+            operacao.run();
+            return null;
+        }, arquivo);
+    }
+
+    private <T> T executarImportacao(Supplier<T> operacao, String arquivo) {
         try {
-            transacao.executeWithoutResult(status -> operacao.run());
+            return transacao.execute(status -> operacao.get());
         } catch (FalhaCriarTicker e) {
             logs.registrar("tickets", "INSERT", "INSERIR_TICKER | resultado=FALHA | ticker=" + e.ticker
                     + " | erro=" + e.getCause().getClass().getSimpleName() + contextoArquivo(arquivo));

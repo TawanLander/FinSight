@@ -6,6 +6,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,7 +19,13 @@ public class ExcelReader {
             throw new FileNotFoundException("Arquivo não encontrado: " + arquivo.getAbsolutePath());
         }
 
-        String nome = arquivo.getName().toLowerCase();
+        try (InputStream in = new FileInputStream(arquivo)) {
+            return read(in, arquivo.getName());
+        }
+    }
+
+    public List<CotacaoImport> read(InputStream in, String nomeArquivo) throws IOException {
+        String nome = nomeArquivo.toLowerCase(Locale.ROOT);
         boolean xlsx = nome.endsWith(".xlsx");
         boolean xls = nome.endsWith(".xls");
 
@@ -28,8 +35,7 @@ public class ExcelReader {
 
         List<CotacaoImport> cotacoes = new ArrayList<>();
 
-        try (InputStream in = new FileInputStream(arquivo);
-             Workbook workbook = xlsx ? new XSSFWorkbook(in) : new HSSFWorkbook(in)) {
+        try (Workbook workbook = xlsx ? new XSSFWorkbook(in) : new HSSFWorkbook(in)) {
 
             Sheet sheet = workbook.getSheetAt(0);
 
