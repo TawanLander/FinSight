@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import school.sptech.s3.LogRepository;
 import school.sptech.s3.notification.NotificationPreferencesRepository;
 import school.sptech.s3.notification.SlackNotifier;
 import school.sptech.s3.notification.SlackWebhook;
@@ -25,11 +26,13 @@ import java.util.List;
 public class NotificationPreferencesController {
     private final NotificationPreferencesRepository repository;
     private final SlackNotifier slackNotifier;
+    private final LogRepository logs;
 
     public NotificationPreferencesController(NotificationPreferencesRepository repository,
-                                             SlackNotifier slackNotifier) {
+                                             SlackNotifier slackNotifier, LogRepository logs) {
         this.repository = repository;
         this.slackNotifier = slackNotifier;
+        this.logs = logs;
     }
 
     @GetMapping
@@ -44,6 +47,7 @@ public class NotificationPreferencesController {
         if (body.slackWebhookUrl() != null) {
             String sent = body.slackWebhookUrl().trim();
             if (!sent.isEmpty() && !SlackWebhook.isValid(sent)) {
+                logs.registrar("GRAVAR_PREFERENCIAS", "UPDATE", "FALHA", userId, "motivo=WEBHOOK_INVALIDO");
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook do Slack inválido");
             }
             webhook = sent;
@@ -63,12 +67,13 @@ public class NotificationPreferencesController {
                 : repository.find(userId).getSlackWebhookUrl();
 
         if (!SlackWebhook.isValid(webhook)) {
+            logs.registrar("TESTAR_SLACK", null, "FALHA", userId, "motivo=WEBHOOK_INVALIDO");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook do Slack inválido ou não cadastrado");
         }
 
         var message = new SlackMessage("Teste de notificação",
                 "Seu Slack está conectado ao FinSight.", SlackMessageType.SUCCESS);
-        if (!slackNotifier.sendTo(webhook, message)) {
+        if (!slackNotifier.testar(webhook, message, userId)) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O Slack não aceitou a mensagem de teste");
         }
         return ResponseEntity.noContent().build();

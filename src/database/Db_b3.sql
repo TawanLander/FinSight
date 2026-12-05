@@ -7,6 +7,7 @@ CREATE TABLE empresa (
     cnpj CHAR(14),
     codigo CHAR(8),
     dt_cadastro DATETIME DEFAULT CURRENT_TIMESTAMP,
+
     UNIQUE KEY uk_empresa_cnpj (cnpj),
     UNIQUE KEY uk_empresa_codigo (codigo)
 );
@@ -25,7 +26,7 @@ CREATE TABLE usuario (
     estado_civil VARCHAR(20),
     genero VARCHAR(30),
 
-    UNIQUE KEY uk_usuario_email(email),
+    UNIQUE KEY uk_usuario_email (email),
 
     CONSTRAINT fk_usuario_empresa
         FOREIGN KEY (id_empresa)
@@ -41,31 +42,6 @@ CREATE TABLE token (
     CONSTRAINT fk_token_usuario
         FOREIGN KEY (id_usuario)
         REFERENCES usuario(id)
-);
-
-CREATE TABLE preferencias_usuario (
-    id_usuario INT PRIMARY KEY,
-    tema_preferencia TINYINT(1),
-    notifica_email TINYINT(1),
-    notifica_painel TINYINT(1),
-    alerta_sonoro TINYINT(1),
-
-    CONSTRAINT fk_preferencias_usuario
-        FOREIGN KEY (id_usuario)
-        REFERENCES usuario(id)
-);
-
-CREATE TABLE convite_empresa (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    id_empresa INT,
-    email_convidado VARCHAR(60),
-    token_convite VARCHAR(255),
-    data_expiracao DATETIME,
-    status_convite VARCHAR(25),
-
-    CONSTRAINT fk_convite_empresa
-        FOREIGN KEY (id_empresa)
-        REFERENCES empresa(id)
 );
 
 CREATE TABLE historico_upload (
@@ -87,15 +63,24 @@ CREATE TABLE historico_upload (
         REFERENCES empresa(id)
 );
 
-CREATE TABLE logs_auditoria (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    id_usuario INT,
-    acao_realizada VARCHAR(255),
-    dt_hora DATETIME,
+CREATE TABLE importacao_planilha (
+    chave_objeto VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    hash_sha256 CHAR(64) NOT NULL UNIQUE,
+    importado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT fk_logs_auditoria_usuario
-        FOREIGN KEY (id_usuario)
+    CONSTRAINT fk_importacao_planilha_usuario
+        FOREIGN KEY (usuario_id)
         REFERENCES usuario(id)
+);
+
+CREATE TABLE logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tabela_referencia VARCHAR(100),
+    descricao VARCHAR(1000),
+    dt_hora DATETIME DEFAULT CURRENT_TIMESTAMP,
+    origem VARCHAR(20),
+    acao ENUM('INSERT', 'UPDATE', 'DELETE')
 );
 
 CREATE TABLE tickets (
@@ -116,8 +101,7 @@ CREATE TABLE cotacao_historico (
         REFERENCES tickets(id)
 );
 
-
-CREATE TABLE IF NOT EXISTS carteira (
+CREATE TABLE carteira (
     id INT AUTO_INCREMENT PRIMARY KEY,
     idEmpresa INT,
     idTicket INT,

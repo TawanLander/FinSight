@@ -2,6 +2,7 @@ package school.sptech.s3.notification;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
+import school.sptech.s3.LogRepository;
 import school.sptech.s3.notification.enums.NotificationEvent;
 import school.sptech.s3.notification.model.NotificationPreferences;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -24,10 +25,13 @@ import java.util.stream.Collectors;
 public class S3NotificationPreferencesRepository implements NotificationPreferencesRepository {
     private final S3Client s3;
     private final String bucket;
+    private final LogRepository logs;
 
-    public S3NotificationPreferencesRepository(S3Client s3, @Value("${S3_BUCKET}") String bucket) {
+    public S3NotificationPreferencesRepository(S3Client s3, @Value("${S3_BUCKET}") String bucket,
+                                               LogRepository logs) {
         this.s3 = s3;
         this.bucket = bucket;
+        this.logs = logs;
     }
 
     @Override
@@ -36,8 +40,14 @@ public class S3NotificationPreferencesRepository implements NotificationPreferen
         try {
             content = s3.getObjectAsBytes(request -> request.bucket(bucket).key(key(userId))).asUtf8String();
         } catch (NoSuchKeyException e) {
+            logs.registrar("CONSULTAR_PREFERENCIAS", null, "PADRAO", userId, "objeto=" + key(userId));
             return NotificationPreferences.defaults();
+        } catch (RuntimeException e) {
+            logs.registrar("CONSULTAR_PREFERENCIAS", null, "FALHA", userId,
+                    "objeto=" + key(userId) + " | erro=" + e.getClass().getSimpleName());
+            throw e;
         }
+        logs.registrar("CONSULTAR_PREFERENCIAS", null, "SUCESSO", userId, "objeto=" + key(userId));
         return parse(content);
     }
 
@@ -49,8 +59,15 @@ public class S3NotificationPreferencesRepository implements NotificationPreferen
                 + "slackEnabled=" + preferences.isSlackEnabled() + "\n"
                 + "events=" + preferences.getEvents().stream().map(Enum::name).collect(Collectors.joining(",")) + "\n"
                 + "slackWebhookUrl=" + webhook + "\n";
-        s3.putObject(request -> request.bucket(bucket).key(key(userId)).contentType("text/plain"),
-                RequestBody.fromString(body));
+        try {
+            s3.putObject(request -> request.bucket(bucket).key(key(userId)).contentType("text/plain"),
+                    RequestBody.fromString(body));
+        } catch (RuntimeException e) {
+            logs.registrar("GRAVAR_PREFERENCIAS", "UPDATE", "FALHA", userId,
+                    "objeto=" + key(userId) + " | erro=" + e.getClass().getSimpleName());
+            throw e;
+        }
+        logs.registrar("GRAVAR_PREFERENCIAS", "UPDATE", "SUCESSO", userId, "objeto=" + key(userId));
     }
 
     private static NotificationPreferences parse(String content) {

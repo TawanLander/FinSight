@@ -1,63 +1,71 @@
 package school.sptech;
 
-import school.sptech.apache.CotacaoImport;
+import io.github.cdimascio.dotenv.Dotenv;
 import school.sptech.apache.ExcelReader;
 import school.sptech.cotacao.repository.CotacaoRepository;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.net.URI;
+import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
 import java.util.List;
-import java.util.stream.Stream;
 
 public class Main {
+    public static void main(String[] args) throws IOException, NoSuchAlgorithmException, SQLException {
+        if (args.length > 1) {
+            throw new IllegalArgumentException(
+                    "Uso: [<usuario_id>/arquivos/<uuid>] (sem argumento, importa todas as planilhas novas do bucket)");
+        }
 
-    public static void main(String[] args) {
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
+        String bucket = dotenv.get("S3_BUCKET");
+        if (bucket == null || bucket.isBlank()) {
+            throw new IllegalArgumentException("Configure S3_BUCKET antes de executar a importação.");
+        }
+
+        var s3Builder = S3Client.builder().region(Region.of(dotenv.get("AWS_REGION", "us-east-1")));
+        String endpoint = dotenv.get("S3_ENDPOINT_URL");
+        if (endpoint != null && !endpoint.isBlank()) {
+            s3Builder.endpointOverride(URI.create(endpoint)).forcePathStyle(true);
+        }
+
+        int falhas = 0;
         DBConnection db = new DBConnection();
-        CotacaoRepository repository = new CotacaoRepository(db.getJdbcTemplate());
-        ExcelReader reader = new ExcelReader();
+        try (var dataSource = db.getBasicDataSource();
+             S3Client s3 = s3Builder.build()) {
+            var jdbc = db.getJdbcTemplate();
+            var importador = new ImportadorS3(s3, bucket, new ExcelReader(),
+                    new CotacaoRepository(jdbc), new LogRepository(jdbc));
 
-        Path diretorio = Path.of("src/main/java/school/sptech/dados");
+            // Com 1 argumento importa só aquela chave; sem argumento varre o bucket inteiro.
+            // Chaves já importadas são ignoradas pelo ImportadorS3, então reexecutar é seguro.
+            List<String> chaves = args.length == 1 ? List.of(args[0]) : listarChaves(s3, bucket);
+            System.out.println("Chaves a verificar: " + chaves.size());
 
-        List<Path> arquivos;
-        try(Stream<Path> stream = Files.list(diretorio)){
-            arquivos =
-                stream
-                    .filter(p -> p.toString().endsWith(".xlsx"))
-                    .filter(p -> !p.getFileName().toString().startsWith("~$")) // ignora temporários do Excel
-                    .sorted()
-                    .toList();
-        } catch (IOException e) {
-            System.err.println("Erro ao listar diretório: " + e.getMessage());
-            return;
-        }
-        for (Path arquivo : arquivos) {
-         List<CotacaoImport> cotacoes;
-            try{
-                cotacoes = reader.read(arquivo.toString());
-            } catch (IOException e){
-                System.err.println("Erro ao ler arquivo: " + e.getMessage());
-                return;
-            }
-            System.out.printf("Linhas totais lidas: %d\n", cotacoes.size());
-
-            try{
-                repository.insertBatch(cotacoes);
-                System.out.printf("Batch com sucesso!! Cotações inseridas às: %s\n", LocalDateTime.now().format(fmt));
-            } catch(Exception e){
-                System.err.println("Batch falhou, tentando linha a linha: " + e.getMessage());
-                for(CotacaoImport c : cotacoes){
-                    try{
-                        repository.insert(c.ticker(), c.dataFechamento(), c.precoMax(), c.precoMin(), c.volatilidade());
-                    } catch(Exception ex){
-                        System.err.printf("Falha na linha (%s, %s): %s%n", c.ticker(), c.dataFechamento(), ex.getMessage());
-                    }
-
+            for (String chave : chaves) {
+                try {
+                    importador.importar(chave, ImportadorS3.usuarioDaChave(chave));
+                } catch (IOException | NoSuchAlgorithmException | RuntimeException erro) {
+                    falhas++;
+                    System.err.println("Falha ao importar " + chave + ": " + erro);
+                }
             }
         }
+
+        if (falhas > 0) {
+            System.err.println("Importação concluída com " + falhas + " falha(s).");
+            System.exit(1);
         }
+        System.out.println("Importação concluída sem falhas.");
+    }
+
+    private static List<String> listarChaves(S3Client s3, String bucket) {
+        return s3.listObjectsV2Paginator(request -> request.bucket(bucket)).contents().stream()
+                .map(S3Object::key)
+                .filter(ImportadorS3::chaveValida)
+                .toList();
     }
 }

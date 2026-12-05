@@ -30,7 +30,7 @@
 - [Como Configurar e Executar](#-como-configurar-e-executar)
   - [Pré-requisitos](#pré-requisitos)
   - [Passo a Passo](#passo-a-passo)
-- [Integração Futura: Java & Apache POI](#-integração-futura-java--apache-poi)
+- [Importação de planilhas do S3](#importação-de-planilhas-do-s3)
 - [Equipe de Desenvolvimento](#-equipe-de-desenvolvimento-grupo-10)
 - [Licença](#-licença)
 
@@ -54,7 +54,7 @@ O FinSight foi idealizado para eliminar essa complexidade:
 - [x] **Interface Institucional Completa:** Páginas de Início, Sobre Nós e Contato com alternância dinâmica entre tema claro e tema escuro.
 - [x] **API Web Data Viz (Node.js + Express):** Estrutura padronizada de rotas, controladores e modelos para autenticação e consumo de dados.
 - [x] **Persistência Relacional (MySQL):** Modelagem de banco de dados para empresas, usuários e métricas financeiras.
-- [ ] **Ingestão Automatizada de Planilhas:** Leitura e processamento de arquivos `.xlsx` e `.csv` via módulo Java com Apache POI.
+- [x] **Importação de planilhas do S3:** Processamento de arquivos Excel por chave de objeto via Java com Apache POI.
 - [ ] **Dashboards Interativos:** Visualização gráfica de curvas de rentabilidade e matriz de volatilidade.
 - [ ] **Rankings e Alertas de Risco:** Comparador de papéis com base em métricas calculadas.
 
@@ -62,7 +62,7 @@ O FinSight foi idealizado para eliminar essa complexidade:
 
 ## 🏗️ Arquitetura e Fluxo de Dados
 
-O projeto combina uma aplicação web orientada a serviços (atualmente baseada na arquitetura **web-data-viz**) com um pipeline planejado de ingestão de dados em lote utilizando **Java + Apache POI**.
+O projeto combina uma aplicação web orientada a serviços (atualmente baseada na arquitetura **web-data-viz**) com um importador em lote de planilhas do S3 que usa **Java + Apache POI**.
 
 ```mermaid
 flowchart TD
@@ -206,22 +206,20 @@ Grupo10/
 
 ---
 
-## 🔮 Integração Futura: Java & Apache POI
+## Importação de planilhas do S3
 
-Como parte do plano de evolução técnica do FinSight, será acoplado um **módulo complementar em Java**:
+O `JavaApache` importa um arquivo Excel por execução. Use a chave do objeto gravado pelo FinSight, no formato `<usuario_id>/arquivos/<uuid>`. O importador recupera o nome original dos metadados do envio.
 
-### Por que Apache POI?
-A manipulação de planilhas extensas contendo milhares de linhas de cotações históricas da B3 exige alta performance e robustez na leitura de células tipadas, formatação de datas e tratamento de exceções. A biblioteca **Apache POI** é o padrão de mercado para manipulação de arquivos OOXML (`.xlsx`) e OLE2 (`.xls`) no ecossistema Java.
+1. Em uma instalação nova, execute o [script do banco](src/database/Db_b3.sql). Se o banco `finsight` já existe, execute apenas o bloco `CREATE TABLE importacao_planilha` desse script.
+2. Configure `S3_BUCKET`, `AWS_REGION`, `USUARIO_BANCO` e `SENHA_BANCO`. Defina `JDBC_URL` se o MySQL estiver em outro endereço. O SDK da AWS usa a configuração de credenciais do ambiente, com permissão `s3:GetObject` para o objeto.
+3. Compile e execute com Java 21 a partir da raiz do repositório.
 
-### Como funcionará o fluxo de integração?
-1. **Upload / Recepção do Arquivo:** O usuário fornece a planilha bruta de ativos da B3.
-2. **Processamento via Java (Apache POI):**
-   - Extração estruturada de colunas essenciais: código do ativo (ticker), data do pregão, valor de abertura, fechamento, máxima, mínima, volume e oscilação.
-   - Validação de integridade e consistência dos registros.
-3. **Persistência Direta no MySQL:**
-   - O serviço Java realiza operações em lote (*batch inserts*) conectando-se ao mesmo banco de dados relacional.
-4. **Disponibilização na Web Data Viz:**
-   - A API Node.js/Express consulta as métricas já tratadas e alimenta os componentes visuais do FinSight em tempo real.
+   ```bash
+   mvn -f JavaApache/pom.xml package
+   java -jar JavaApache/target/JavaApache-1.0-SNAPSHOT.jar 42/arquivos/550e8400-e29b-41d4-a716-446655440000
+   ```
+
+O importador consulta a chave antes de baixar e compara o SHA-256 antes de abrir a planilha. As cotações e o registro da importação são confirmados na mesma transação. As cotações existentes são preservadas. Planilhas importadas antes da criação da tabela ainda não têm registro no controle.
 
 ---
 
