@@ -35,6 +35,7 @@ app.use('/auth', require('./src/routes/authRouter'));
 app.use('/historico', require('./src/routes/historicoRouter'));
 app.use('/empresa', require('./src/routes/empresaRouter'));
 app.use('/dashboard', require('./src/routes/dashRouter'));
+app.use('/anotacoes', require('./src/routes/anotacoesRouter'));
 app.use('/contato', require("./src/routes/contatoRouter"));
 
 app.listen(PORTA_APP, () => {
