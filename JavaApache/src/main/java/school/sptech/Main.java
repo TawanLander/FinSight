@@ -5,20 +5,21 @@ import school.sptech.apache.ExcelReader;
 import school.sptech.cotacao.repository.CotacaoRepository;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.IOException;
 import java.net.URI;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws IOException, NoSuchAlgorithmException, SQLException {
-        if (args.length != 1) {
-            throw new IllegalArgumentException("Informe a chave da planilha no S3: <usuario_id>/arquivos/<uuid>");
+        if (args.length > 1) {
+            throw new IllegalArgumentException(
+                    "Uso: [<usuario_id>/arquivos/<uuid>] (sem argumento, importa todas as planilhas novas do bucket)");
         }
 
-        String chave = args[0];
-        int usuarioId = ImportadorS3.usuarioDaChave(chave);
         Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
         String bucket = dotenv.get("S3_BUCKET");
         if (bucket == null || bucket.isBlank()) {
@@ -31,13 +32,40 @@ public class Main {
             s3Builder.endpointOverride(URI.create(endpoint)).forcePathStyle(true);
         }
 
+        int falhas = 0;
         DBConnection db = new DBConnection();
         try (var dataSource = db.getBasicDataSource();
              S3Client s3 = s3Builder.build()) {
             var jdbc = db.getJdbcTemplate();
             var importador = new ImportadorS3(s3, bucket, new ExcelReader(),
                     new CotacaoRepository(jdbc), new LogRepository(jdbc));
-            importador.importar(chave, usuarioId);
+
+            // Com 1 argumento importa só aquela chave; sem argumento varre o bucket inteiro.
+            // Chaves já importadas são ignoradas pelo ImportadorS3, então reexecutar é seguro.
+            List<String> chaves = args.length == 1 ? List.of(args[0]) : listarChaves(s3, bucket);
+            System.out.println("Chaves a verificar: " + chaves.size());
+
+            for (String chave : chaves) {
+                try {
+                    importador.importar(chave, ImportadorS3.usuarioDaChave(chave));
+                } catch (IOException | NoSuchAlgorithmException | RuntimeException erro) {
+                    falhas++;
+                    System.err.println("Falha ao importar " + chave + ": " + erro);
+                }
+            }
         }
+
+        if (falhas > 0) {
+            System.err.println("Importação concluída com " + falhas + " falha(s).");
+            System.exit(1);
+        }
+        System.out.println("Importação concluída sem falhas.");
+    }
+
+    private static List<String> listarChaves(S3Client s3, String bucket) {
+        return s3.listObjectsV2Paginator(request -> request.bucket(bucket)).contents().stream()
+                .map(S3Object::key)
+                .filter(ImportadorS3::chaveValida)
+                .toList();
     }
 }
