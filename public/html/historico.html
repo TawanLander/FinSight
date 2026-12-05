@@ -45,7 +45,7 @@
           </a>
           <a href="envio.html" class="link-painel">
             <span></span>
-            Enviar planilhas
+            Enviar arquivos
           </a>
           <a href="historico.html" class="link-painel ativo">
             <span></span>
@@ -55,9 +55,17 @@
             <span></span>
             Colaboradores
           </a>
+          <a href="anotacoes.html" class="link-painel">
+            <span></span>
+            Anotações
+          </a>
           <a href="perfil.html" class="link-painel">
             <span></span>
             Perfil
+          </a>
+          <a href="notificacao.html" class="link-painel">
+            <span></span>
+            Notificação
           </a>
         </nav>
       </div>
@@ -84,6 +92,15 @@
         <div>
           <h1 class="titulo-pagina">Histórico de arquivos</h1>
           <p class="subtitulo-pagina">Consulte os arquivos enviados no sistema.</p>
+        </div>
+      </div>
+
+      <div class="barra-filtros">
+        <div class="item-filtro-busca">
+          <label for="campo-busca" class="rotulo-filtro">Buscar arquivo</label>
+          <div class="grupo-busca">
+            <input type="search" id="campo-busca" class="campo-busca" placeholder="Digite o nome do arquivo…" oninput="buscarArquivo()" autocomplete="off">
+          </div>
         </div>
       </div>
 

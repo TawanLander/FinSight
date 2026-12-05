@@ -1,5 +1,6 @@
 const TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
-const EXTENSOES_PERMITIDAS = [".xlsx", ".xls"];
+const EXTENSOES_PERMITIDAS = [".xlsx", ".xls", ".csv"];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
 
 function obterElementosEnvio() {
     return {
@@ -12,9 +13,7 @@ function obterElementosEnvio() {
 
 function validarArquivo(arquivo) {
     const ultimoPonto = arquivo.name.lastIndexOf(".");
-    const extensao = ultimoPonto >= 0
-        ? arquivo.name.slice(ultimoPonto).toLowerCase()
-        : "";
+    const extensao = ultimoPonto >= 0 ? arquivo.name.slice(ultimoPonto).toLowerCase() : "";
 
     if (!EXTENSOES_PERMITIDAS.includes(extensao)) {
         return "Formato inválido. Selecione um arquivo .xlsx ou .xls";
@@ -53,6 +52,19 @@ function limparArquivoSelecionado() {
     elementos.nomeArquivo.textContent = "Nenhum arquivo selecionado.";
 }
 
+function mensagemErroEnvio(status) {
+    if (status === 401 || status === 403) {
+        return "Sua sessão expirou. Faça login novamente para enviar o arquivo.";
+    }
+    if (status === 413) {
+        return "O arquivo é muito grande. O tamanho máximo é 10 MB.";
+    }
+    if (status === 415 || status === 400) {
+        return "Não foi possível enviar este arquivo. Verifique o formato e tente novamente.";
+    }
+    return "Não foi possível enviar o arquivo agora. Tente novamente em alguns instantes.";
+}
+
 async function enviarArquivo() {
     const elementos = obterElementosEnvio();
     const arquivo = elementos.campoArquivo.files[0];
@@ -68,33 +80,30 @@ async function enviarArquivo() {
         return;
     }
 
-    elementos.botaoEnviar.disabled = true;
-
     try {
-        const resposta = await fetch("/historico/arquivos", {
+        const formData = new FormData();
+        formData.append("file", arquivo);
+
+        let resposta = await fetch(`${S3_URL}`, {
             method: "POST",
-            headers: {
-                "content-type": "application/json"
-            },
-            body: JSON.stringify({
-                nomeArquivo: arquivo.name,
-                tamanhoArquivo: arquivo.size
-            })
+            credentials: "include",
+            body: formData
         });
 
-        const dados = await resposta.json().catch(() => ({}));
-        if (!resposta.ok) {
-            throw new Error(dados.erro || "Não foi possível registrar o arquivo.");
-        }
+        if (resposta.ok) {
+            limparArquivoSelecionado();
+            mostrarPopup("Arquivo enviado com sucesso!", true);
 
-        limparArquivoSelecionado();
-        mostrarPopup("Seu arquivo foi enviado para processamento.", true, "Envio concluído");
-    } catch (erroEnvio) {
-        console.error("Erro ao registrar arquivo:", erroEnvio);
-        const mensagemErro = erroEnvio.message || "Erro ao conectar com o servidor.";
-        mostrarPopup(mensagemErro, false);
-    } finally {
-        elementos.botaoEnviar.disabled = false;
+            setTimeout(function () {
+                window.location.href = "historico.html";
+            }, 1500);
+        } else {
+            console.error("Falha no envio. Status HTTP:", resposta.status);
+            mostrarPopup(mensagemErroEnvio(resposta.status), false);
+        }
+    } catch (erro) {
+        console.log("Erro:", erro);
+        mostrarPopup("Erro ao conectar com o servidor.", false);
     }
 }
 

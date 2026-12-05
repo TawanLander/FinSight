@@ -1,61 +1,48 @@
 const historicoModel = require("../models/historicoModel");
 
-const TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
-const EXTENSOES_PERMITIDAS = [".xlsx", ".xls"];
+function listar(req, res) {
+    const idUsuario = req.usuario.id;
 
-async function listar(req, res) {
-  try {
-    const arquivos = await historicoModel.listar(req.usuario.id);
-    return res.status(200).json(arquivos);
-  } catch (erro) {
-    console.error(erro);
-    return res
-      .status(500)
-      .json({ erro: "Erro ao buscar o histórico de arquivos" });
-  }
+    historicoModel.listar(idUsuario)
+        .then(function (resultado) {
+            res.status(200).json(resultado);
+        })
+        .catch(function (erro) {
+            console.log(erro);
+            res.status(500).json({ erro: "Erro ao buscar histórico" });
+        });
 }
 
-async function registrar(req, res) {
-  try {
+function registrar(req, res) {
+    const idUsuario = req.usuario.id;
     const { nomeArquivo, tamanhoArquivo } = req.body;
-    const nomeNormalizado =
-      typeof nomeArquivo === "string" ? nomeArquivo.trim() : "";
-    const tamanhoValido =
-      Number.isInteger(tamanhoArquivo) &&
-      tamanhoArquivo > 0 &&
-      tamanhoArquivo <= TAMANHO_MAXIMO_ARQUIVO;
-    const extensao = nomeNormalizado
-      .slice(nomeNormalizado.lastIndexOf("."))
-      .toLowerCase();
 
-    if (!nomeNormalizado || nomeNormalizado.length > 150) {
-      return res.status(400).json({ erro: "Nome do arquivo inválido" });
+    if (!nomeArquivo || !tamanhoArquivo) {
+        return res.status(400).json({ erro: "Dados incompletos" });
     }
 
-    if (!EXTENSOES_PERMITIDAS.includes(extensao)) {
-      return res.status(400).json({ erro: "Formato de arquivo não permitido" });
-    }
+    historicoModel.registrar(idUsuario, nomeArquivo, tamanhoArquivo)
+        .then(function (resultado) {
+            res.status(201).json(resultado);
+        })
+        .catch(function (erro) {
+            console.log(erro);
+            res.status(500).json({ erro: "Erro ao salvar arquivo" });
+        });
+}
 
-    if (!tamanhoValido) {
-      return res
-        .status(400)
-        .json({ erro: "O arquivo deve ter entre 1 byte e 10 MB" });
-    }
+function deletar(req, res) {
+    const idUsuario = req.usuario.id;
+    const idArquivo = req.params.id;
 
-    const resultado = await historicoModel.registrar(
-      req.usuario.id,
-      nomeNormalizado,
-      tamanhoArquivo,
-    );
-
-    return res.status(201).json({
-      id: resultado.insertId,
-      mensagem: "Arquivo registrado com sucesso",
-    });
-  } catch (erro) {
-    console.error(erro);
-    return res.status(500).json({ erro: "Erro ao registrar o arquivo" });
-  }
+    historicoModel.deletar(idArquivo, idUsuario)
+        .then(function (resultado) {
+            res.status(200).json(resultado);
+        })
+        .catch(function (erro) {
+            console.log(erro);
+            res.status(500).json({ erro: "Erro ao deletar arquivo" });
+        });
 }
 
 async function deletar(req, res) {
@@ -88,7 +75,7 @@ async function deletar(req, res) {
 }
 
 module.exports = {
-  listar,
-  registrar,
-  deletar,
+    listar,
+    registrar,
+    deletar
 };

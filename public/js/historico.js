@@ -1,3 +1,6 @@
+let listaArquivos = [];
+const S3_URL = `${location.protocol}//${location.hostname}:8080/bucket`;
+
 function formatarTamanho(tamanho) {
     if (tamanho === null || tamanho === undefined) {
         return "Não informado";
@@ -32,6 +35,91 @@ function formatarData(data) {
     return dataFormatada.toLocaleString("pt-BR");
 }
 
+function extrairExtensao(nomeArquivo) {
+    if (!nomeArquivo || !nomeArquivo.includes(".")) {
+        return "ARQ";
+    }
+    return nomeArquivo.split(".").pop().toUpperCase();
+}
+
+async function baixarArquivo(idArquivo, nomeArquivo) {
+    if (!nomeArquivo) {
+        nomeArquivo = "arquivo.xlsx";
+    }
+
+    try {
+        const resposta = await fetch(`${S3_URL}/${idArquivo}`, { credentials: "include" });
+
+        if (!resposta.ok) {
+            mostrarPopup(
+                resposta.status === 404 ? "Arquivo não encontrado." : "Erro ao baixar o arquivo.",
+                false
+            );
+            return;
+        }
+
+        const blob = await resposta.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = nomeArquivo;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+
+        mostrarPopup(`Download de "${nomeArquivo}" concluído!`, true, "Download concluído");
+    } catch (erro) {
+        console.log("Erro ao baixar:", erro);
+        mostrarPopup("Erro ao conectar com o servidor", false);
+    }
+}
+
+function deletarArquivo(elementoBotao, idArquivo, nomeArquivo) {
+    if (!nomeArquivo) {
+        nomeArquivo = "o arquivo";
+    }
+
+    mostrarConfirmacao(
+        "Deletar arquivo",
+        `Deseja realmente deletar ${nomeArquivo}?`,
+        "Deletar",
+        async function () {
+            try {
+                let resposta = await fetch(`${S3_URL}/${idArquivo}`, {
+                    method: "DELETE",
+                    credentials: "include"
+                });
+
+                if (resposta.ok) {
+                    if (elementoBotao) {
+                        let linha = elementoBotao.closest("tr");
+                        if (linha) {
+                            linha.remove();
+                        }
+                    }
+
+                    listaArquivos = listaArquivos.filter(function (arq) {
+                        return arq.id != idArquivo;
+                    });
+
+                    let corpoTabela = document.getElementById("corpo-tabela-historico");
+                    if (corpoTabela && corpoTabela.querySelectorAll("tr").length === 0) {
+                        mostrarMensagemHistorico("Você ainda não enviou nenhum arquivo. Deseja enviar um agora?", true);
+                    }
+
+                    mostrarPopup("Arquivo deletado com sucesso!", true, "Arquivo deletado");
+                } else {
+                    mostrarPopup("Erro ao deletar o arquivo", false);
+                }
+            } catch (erro) {
+                console.log("Erro:", erro);
+                mostrarPopup("Erro ao conectar com o servidor", false);
+            }
+        }
+    );
+}
+
 function mostrarMensagemHistorico(mensagem, mostrarBotaoEnvio) {
     const corpoTabela = document.getElementById("corpo-tabela-historico");
     corpoTabela.innerHTML = "";
@@ -61,53 +149,126 @@ function exibirArquivos(arquivos) {
     const corpoTabela = document.getElementById("corpo-tabela-historico");
     corpoTabela.innerHTML = "";
 
+    if (!arquivos || arquivos.length === 0) {
+        mostrarMensagemHistorico("Nenhum arquivo encontrado.", false);
+        return;
+    }
+
     arquivos.forEach(function (arquivo) {
         const linha = document.createElement("tr");
-        const nome = document.createElement("td");
-        const data = document.createElement("td");
-        const tamanho = document.createElement("td");
 
-        nome.textContent = arquivo.nome_arquivo || "Nome não informado";
-        data.textContent = formatarData(arquivo.data_hora_envio);
-        data.className = "coluna-data";
-        tamanho.textContent = formatarTamanho(arquivo.tamanho_arquivo);
+        const colunaNome = document.createElement("td");
+        const itemArquivo = document.createElement("div");
+        itemArquivo.className = "item-arquivo";
 
-        linha.appendChild(nome);
-      linha.appendChild(data);
-      linha.appendChild(tamanho);
+        const nomeArquivo = arquivo.nome_arquivo || "Nome não informado";
+        const extensao = extrairExtensao(nomeArquivo);
 
-      const acoes = document.createElement("td");
-      acoes.className = "coluna-acoes";
-      const botaoExcluir = document.createElement("button");
-      botaoExcluir.type = "button";
-      botaoExcluir.className = "btn-excluir-historico";
-      botaoExcluir.title = "Excluir arquivo do histórico";
-      botaoExcluir.setAttribute("aria-label", `Excluir ${arquivo.nome_arquivo || "arquivo"}`);
-      botaoExcluir.innerHTML =
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor">' +
-        '<path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>' +
-        '<path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>' +
-        '</svg>';
-      botaoExcluir.addEventListener("click", function () {
-        confirmarExclusao(arquivo.id, arquivo.nome_arquivo);
-      });
-      acoes.appendChild(botaoExcluir);
-      linha.appendChild(acoes);
+        const badgeExt = document.createElement("span");
+        badgeExt.className = "icone-extensao";
+        badgeExt.textContent = extensao;
 
-      corpoTabela.appendChild(linha);
+        const spanNome = document.createElement("span");
+        spanNome.textContent = nomeArquivo;
+
+        itemArquivo.appendChild(badgeExt);
+        itemArquivo.appendChild(spanNome);
+        colunaNome.appendChild(itemArquivo);
+
+        const colunaData = document.createElement("td");
+        colunaData.textContent = formatarData(arquivo.data_hora_envio);
+        colunaData.className = "coluna-data";
+
+        const colunaTamanho = document.createElement("td");
+        colunaTamanho.textContent = formatarTamanho(arquivo.tamanho_arquivo);
+
+        const colunaAcoes = document.createElement("td");
+        const containerAcoes = document.createElement("div");
+        containerAcoes.className = "acoes-linha";
+
+        const btnBaixar = document.createElement("button");
+        btnBaixar.type = "button";
+        btnBaixar.className = "btn-acao-tabela btn-baixar";
+        btnBaixar.title = "Baixar arquivo";
+        btnBaixar.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Baixar</span>
+        `;
+        btnBaixar.onclick = function () {
+            baixarArquivo(arquivo.id, arquivo.nome_arquivo);
+        };
+
+        const btnDeletar = document.createElement("button");
+        btnDeletar.type = "button";
+        btnDeletar.className = "btn-acao-tabela btn-deletar";
+        btnDeletar.title = "Deletar arquivo";
+        btnDeletar.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                <line x1="10" y1="11" x2="10" y2="17"></line>
+                <line x1="14" y1="11" x2="14" y2="17"></line>
+            </svg>
+            <span>Deletar</span>
+        `;
+        btnDeletar.onclick = function () {
+            deletarArquivo(btnDeletar, arquivo.id, nomeArquivo);
+        };
+
+        containerAcoes.appendChild(btnBaixar);
+        containerAcoes.appendChild(btnDeletar);
+        colunaAcoes.appendChild(containerAcoes);
+
+        linha.appendChild(colunaNome);
+        linha.appendChild(colunaData);
+        linha.appendChild(colunaTamanho);
+        linha.appendChild(colunaAcoes);
+
+        corpoTabela.appendChild(linha);
     });
+}
+
+function buscarArquivo() {
+    const campoBusca = document.getElementById("campo-busca");
+    if (!campoBusca) return;
+
+    const termo = campoBusca.value.toLowerCase().trim();
+    if (!termo) {
+        exibirArquivos(listaArquivos);
+        return;
+    }
+
+    const arquivosFiltrados = listaArquivos.filter(function (arq) {
+        return (arq.nome_arquivo || "").toLowerCase().includes(termo);
+    });
+
+    exibirArquivos(arquivosFiltrados);
 }
 
 async function carregarHistorico() {
     try {
-        const resposta = await fetch("/historico/arquivos");
+        let resposta = await fetch(`${S3_URL}`, { credentials: "include" });
 
         if (!resposta.ok) {
-            throw new Error("Não foi possível consultar o histórico.");
+            throw new Error("Erro ao consultar histórico.");
         }
 
-        const arquivos = await resposta.json();
-        if (arquivos.length === 0) {
+        let arquivos = await resposta.json();
+        // o S3 devolve {id, size, lastModified, nome?}; a tela usa nome_arquivo, tamanho_arquivo e data_hora_envio
+        listaArquivos = arquivos.map(function (a) {
+            return {
+                id: a.id,
+                nome_arquivo: a.nome || a.nome_arquivo || null,
+                tamanho_arquivo: a.size,
+                data_hora_envio: a.lastModified
+            };
+        });
+
+        if (listaArquivos.length === 0) {
             mostrarMensagemHistorico(
                 "Você ainda não enviou nenhum arquivo. Deseja enviar um agora?",
                 true
@@ -115,9 +276,9 @@ async function carregarHistorico() {
             return;
         }
 
-        exibirArquivos(arquivos);
+        exibirArquivos(listaArquivos);
     } catch (erro) {
-        console.error("Erro ao carregar histórico:", erro);
+        console.log("Erro ao carregar histórico:", erro);
         mostrarMensagemHistorico(
             "Não foi possível carregar o histórico de arquivos.",
             false

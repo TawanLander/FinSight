@@ -10,9 +10,11 @@ public class DBConnection {
     private final BasicDataSource basicDataSource;
 
     Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
+
     public DBConnection() {
         BasicDataSource basicDataSource = new BasicDataSource();
-        basicDataSource.setUrl("jdbc:mysql://localhost:3306/finsight");
+        basicDataSource.setUrl(dotenv.get("JDBC_URL",
+                "jdbc:mysql://ctr-banco:3306/finsight?rewriteBatchedStatements=true"));
         basicDataSource.setUsername(dotenv.get("USUARIO_BANCO"));
         basicDataSource.setPassword(dotenv.get("SENHA_BANCO"));
 

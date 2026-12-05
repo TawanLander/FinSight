@@ -1,6 +1,6 @@
 const bd = require("../database/config");
 
-async function listar(idUsuario) {
+function listar(idUsuario) {
     const instrucao = `
         SELECT
             id,
@@ -9,13 +9,12 @@ async function listar(idUsuario) {
             data_hora_envio
         FROM historico_upload
         WHERE id_usuario = ?
-        ORDER BY data_hora_envio DESC, id DESC;
+        ORDER BY data_hora_envio DESC;
     `;
-
-    return await bd.executar(instrucao, [idUsuario]);
+    return bd.executar(instrucao, [idUsuario]);
 }
 
-async function registrar(idUsuario, nomeArquivo, tamanhoArquivo) {
+function registrar(idUsuario, nomeArquivo, tamanhoArquivo) {
     const instrucao = `
         INSERT INTO historico_upload (
             id_usuario,
@@ -23,15 +22,16 @@ async function registrar(idUsuario, nomeArquivo, tamanhoArquivo) {
             tamanho_arquivo,
             data_hora_envio,
             status_processamento
-        ) VALUES (?, ?, ?, NOW(), ?);
+        ) VALUES (?, ?, ?, NOW(), 'Processado');
     `;
+    return bd.executar(instrucao, [idUsuario, nomeArquivo, tamanhoArquivo]);
+}
 
-    return await bd.executar(instrucao, [
-        idUsuario,
-        nomeArquivo,
-        tamanhoArquivo,
-        "Processado"
-    ]);
+function deletar(idArquivo, idUsuario) {
+    const instrucao = `
+        DELETE FROM historico_upload WHERE id = ? AND id_usuario = ?;
+    `;
+    return bd.executar(instrucao, [idArquivo, idUsuario]);
 }
 
 async function deletar(id, idUsuario) {
