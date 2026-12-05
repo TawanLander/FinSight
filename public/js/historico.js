@@ -42,13 +42,36 @@ function extrairExtensao(nomeArquivo) {
     return nomeArquivo.split(".").pop().toUpperCase();
 }
 
-function baixarArquivo(nomeArquivo) {
+async function baixarArquivo(idArquivo, nomeArquivo) {
     if (!nomeArquivo) {
         nomeArquivo = "arquivo.xlsx";
     }
 
-    if (typeof mostrarPopup === "function") {
-        mostrarPopup(`Download de "${nomeArquivo}" iniciado!`, true, "Download concluído");
+    try {
+        const resposta = await fetch(`${S3_URL}/${idArquivo}`, { credentials: "include" });
+
+        if (!resposta.ok) {
+            mostrarPopup(
+                resposta.status === 404 ? "Arquivo não encontrado." : "Erro ao baixar o arquivo.",
+                false
+            );
+            return;
+        }
+
+        const blob = await resposta.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = nomeArquivo;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+
+        mostrarPopup(`Download de "${nomeArquivo}" concluído!`, true, "Download concluído");
+    } catch (erro) {
+        console.log("Erro ao baixar:", erro);
+        mostrarPopup("Erro ao conectar com o servidor", false);
     }
 }
 
@@ -176,7 +199,7 @@ function exibirArquivos(arquivos) {
             <span>Baixar</span>
         `;
         btnBaixar.onclick = function () {
-            baixarArquivo(nomeArquivo);
+            baixarArquivo(arquivo.id, arquivo.nome_arquivo);
         };
 
         const btnDeletar = document.createElement("button");

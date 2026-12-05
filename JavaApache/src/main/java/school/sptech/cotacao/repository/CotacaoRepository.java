@@ -43,7 +43,7 @@ public class CotacaoRepository {
     }
 
     private void inserirCotacao(String ticker, LocalDate dataFechamento, BigDecimal precoMax, BigDecimal precoMin,
-                               BigDecimal volatilidade, String arquivo) {
+                                BigDecimal volatilidade, String arquivo) {
         List<Long> tickets = jdbcTemplate.queryForList("select id from tickets where ticker = ?", Long.class, ticker);
 
         Long idTicket;
@@ -86,7 +86,7 @@ public class CotacaoRepository {
     }
 
     public boolean importarPlanilha(String chave, int usuarioId, String hash,
-                                   String arquivo, List<CotacaoImport> cotacoes) {
+                                    String arquivo, List<CotacaoImport> cotacoes) {
         return executarImportacao(() -> {
             try {
                 jdbcTemplate.update("""
@@ -97,8 +97,42 @@ public class CotacaoRepository {
                 return false;
             }
             inserirLote(cotacoes, arquivo);
+            adicionarNaCarteira(usuarioId, cotacoes, arquivo);
             return true;
         }, arquivo);
+    }
+
+    // Adiciona à carteira da empresa do usuário os tickers da planilha (exceto o benchmark IBOV).
+    // Roda dentro da mesma transação da importação. Tickers já presentes na carteira são mantidos.
+    private void adicionarNaCarteira(int usuarioId, List<CotacaoImport> cotacoes, String arquivo) {
+        Integer idEmpresa = jdbcTemplate.queryForList(
+                        "SELECT id_empresa FROM usuario WHERE id = ?", Integer.class, usuarioId)
+                .stream().filter(Objects::nonNull).findFirst().orElse(null);
+        if (idEmpresa == null) {
+            System.out.println("Usuário " + usuarioId + " sem empresa; carteira não atualizada.");
+            return;
+        }
+
+        List<String> tickers = cotacoes.stream()
+                .map(CotacaoImport::ticker)
+                .distinct()
+                .filter(ticker -> !"IBOV".equalsIgnoreCase(ticker))
+                .toList();
+        if (tickers.isEmpty()) {
+            return;
+        }
+
+        Map<String, Long> ids = carregarTickets();
+        jdbcTemplate.batchUpdate("""
+                INSERT INTO carteira (idEmpresa, idTicket) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE idEmpresa = idEmpresa
+                """, tickers, TAMANHO_LOTE, (ps, ticker) -> {
+            ps.setInt(1, idEmpresa);
+            ps.setLong(2, ids.get(ticker));
+        });
+        logs.registrar("carteira", "INSERT", "ATUALIZAR_CARTEIRA | resultado=SUCESSO | empresa=" + idEmpresa
+                + " | tickers=" + tickers.size() + contextoArquivo(arquivo));
+        System.out.printf("Carteira da empresa %d atualizada (%d tickers).%n", idEmpresa, tickers.size());
     }
 
     private void inserirLote(List<CotacaoImport> cotacoes, String arquivo) {

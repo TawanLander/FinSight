@@ -1,22 +1,68 @@
 let listaTickers = [
-  { id: "CARTEIRA", nome: "Carteira Consolidada" }
+  { id: "CARTEIRA", nome: "Carteira Consolidada", busca: "carteira consolidada" }
 ];
+const idsTickers = new Set(["CARTEIRA"]);
+const LIMITE_SUGESTOES = 30;
+let timerBusca = null;
 
+function escaparHtml(texto) {
+  return String(texto).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+// Espera o usuário parar de digitar antes de filtrar (evita travar a cada tecla)
 function buscarTicker() {
-  const termo = document.getElementById("campo-ticker").value.toLowerCase();
+  clearTimeout(timerBusca);
+  timerBusca = setTimeout(renderizarSugestoes, 120);
+}
+
+function renderizarSugestoes() {
+  const termo = document.getElementById("campo-ticker").value.trim().toLowerCase();
   const lista = document.getElementById("lista-tickers");
 
-  lista.style.display = "block";
-  lista.innerHTML = "";
+  // Quem começa com o termo vem primeiro; só guardamos o necessário para exibir
+  const comecaCom = [];
+  const contem = [];
+  let total = 0;
 
-  for (let i = 0; i < listaTickers.length; i++) {
-    const item = listaTickers[i];
-
-    if (item.nome.toLowerCase().includes(termo)) {
-      lista.innerHTML += `<div class="item-sugestao" onmousedown="selecionarTicker('${item.id}', '${item.nome}')">${item.nome}</div>`;
+  for (const item of listaTickers) {
+    const pos = item.busca.indexOf(termo);
+    if (pos === -1) continue;
+    total++;
+    if (pos === 0) {
+      if (comecaCom.length < LIMITE_SUGESTOES) comecaCom.push(item);
+    } else if (contem.length < LIMITE_SUGESTOES) {
+      contem.push(item);
     }
   }
+
+  const itens = comecaCom.concat(contem).slice(0, LIMITE_SUGESTOES);
+
+  // Monta o HTML uma única vez (não usar innerHTML += dentro de laço)
+  let html = itens
+    .map(function (item) {
+      return `<div class="item-sugestao" data-id="${escaparHtml(item.id)}" data-nome="${escaparHtml(item.nome)}">${escaparHtml(item.nome)}</div>`;
+    })
+    .join("");
+
+  if (itens.length === 0) {
+    html = `<div class="item-sugestao sem-resultado">Nenhum ativo encontrado</div>`;
+  } else if (total > itens.length) {
+    html += `<div class="item-sugestao sem-resultado">Mostrando ${itens.length} de ${total}. Continue digitando para filtrar.</div>`;
+  }
+
+  lista.innerHTML = html;
+  lista.style.display = "block";
 }
+
+// Um único listener para todos os itens da lista
+document.getElementById("lista-tickers").addEventListener("mousedown", function (e) {
+  const item = e.target.closest(".item-sugestao[data-id]");
+  if (item) {
+    selecionarTicker(item.dataset.id, item.dataset.nome);
+  }
+});
 
 // recarrega os grf
 function selecionarTicker(id, nome) {
@@ -66,13 +112,17 @@ async function carregarFiltro() {
     itensBanco.forEach((item) => {
       const id = item.idTicket || item.idTicker || item.id || item.ticker;
       const codigo = item.ticker || id;
-      if (id && !listaTickers.some((t) => String(t.id) === String(id))) {
-        listaTickers.push({
-          id: String(id),
-          nome: codigo ? `${codigo} - Ativo` : `Ativo #${id}`
-        });
+      if (id && !idsTickers.has(String(id))) {
+        idsTickers.add(String(id));
+        const nome = codigo ? `${codigo} - Ativo` : `Ativo #${id}`;
+        listaTickers.push({ id: String(id), nome: nome, busca: nome.toLowerCase() });
       }
     });
+
+    // Carteira Consolidada fica sempre em primeiro; o resto em ordem alfabética
+    const [carteira, ...resto] = listaTickers;
+    resto.sort((a, b) => a.nome.localeCompare(b.nome));
+    listaTickers = [carteira, ...resto];
   } catch (erro) {
     console.log("Erro ao carregar filtro:", erro);
   }

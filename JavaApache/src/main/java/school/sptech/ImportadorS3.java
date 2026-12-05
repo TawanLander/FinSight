@@ -35,6 +35,10 @@ final class ImportadorS3 {
         this.logs = logs;
     }
 
+    static boolean chaveValida(String chave) {
+        return CHAVE.matcher(chave).matches();
+    }
+
     static int usuarioDaChave(String chave) {
         var match = CHAVE.matcher(chave);
         if (!match.matches()) {
