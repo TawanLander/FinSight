@@ -14,6 +14,10 @@ trap 'echo "ERRO na linha $LINENO: $BASH_COMMAND" >&2' ERR
 #   sudo EMAIL_USUARIO='voce@gmail.com' EMAIL_SENHA='abcd efgh ijkl mnop' \
 #        ./deploy-finsight.sh
 #   sudo REQUIRE_EBS=true ./deploy-finsight.sh
+#
+# Importador de planilhas (JavaApache -> MySQL), executado pelo cron:
+#   sudo IMPORT_CRON_SCHEDULE='15 22 * * *' ./deploy-finsight.sh   # 22:15 UTC = 19:15 Brasília
+#   sudo RUN_IMPORT_NOW=true ./deploy-finsight.sh                  # importa uma vez ao final do deploy
 # ==========================================================
 
 # ==========================================
@@ -44,7 +48,19 @@ APP_CONTAINER="ctr-finsight"
 DB_IMAGE="img-banco:1"
 APP_IMAGE="img-finsight:1"
 
-NETWORK="finsight-network"
+NETWORK="${NETWORK:-rede_de_pi}"
+
+# Importador de planilhas do S3 (container que roda, importa e encerra)
+IMPORT_IMAGE="${IMPORT_IMAGE:-img-apache:1}"
+IMPORT_CONTAINER="ctr-importador"
+IMPORT_DIR="$PROJECT_DIR/JavaApache"
+IMPORT_SCRIPT="$SCRIPT_DIR/executar-importacao.sh"
+IMPORT_ENV_FILE="$SCRIPT_DIR/.importador.env"
+IMPORT_LOG="$SCRIPT_DIR/importacao.log"
+IMPORT_CRON_FILE="/etc/cron.d/finsight-importacao"
+# minuto hora dia mês dia-da-semana (o servidor está em UTC: 22:15 UTC = 19:15 em Brasília)
+IMPORT_CRON_SCHEDULE="${IMPORT_CRON_SCHEDULE:-15 22 * * *}"
+RUN_IMPORT_NOW="${RUN_IMPORT_NOW:-false}"
 
 EBS_DIR="/dados/mysql-data"
 DB_DATA_DIR="$EBS_DIR/mysql"
@@ -186,8 +202,42 @@ setup_data_disk() {
     echo "Disco $dev montado em $EBS_DIR."
 }
 
+# O cron agenda a execução diária do importador de planilhas
+install_cron() {
+    if ! command -v crontab >/dev/null 2>&1; then
+        echo "Instalando cron..."
+
+        # shellcheck disable=SC1091
+        source /etc/os-release
+
+        case "${ID:-}" in
+            ubuntu|debian)
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update -y
+                apt-get install -y cron
+                ;;
+            amzn)
+                if command -v dnf >/dev/null 2>&1; then
+                    dnf install -y cronie
+                else
+                    yum install -y cronie
+                fi
+                ;;
+            *)
+                echo "AVISO: instale o cron manualmente (sistema '${ID:-desconhecido}')."
+                return 0
+                ;;
+        esac
+    fi
+
+    systemctl enable --now cron >/dev/null 2>&1 \
+        || systemctl enable --now crond >/dev/null 2>&1 \
+        || true
+}
+
 install_dependencies
 start_docker
+install_cron
 setup_swap
 setup_data_disk
 
@@ -326,6 +376,10 @@ chmod 600 "$ENV_FILE"
 # Remove CRLF (arquivos editados no Windows)
 sed -i 's/\r$//' "$ENV_FILE"
 
+# As credenciais AWS vêm da role da EC2 (nada de chaves fixas no .env, que
+# expiram a cada sessão do Learner Lab). Remove as antigas, se existirem.
+sed -i -E '/^(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)=/d' "$ENV_FILE"
+
 load_env
 
 # ==========================================
@@ -374,6 +428,15 @@ set_env "DB_PORT" "3306"
 
 # Dentro do container a aplicação precisa escutar em todas as interfaces
 set_env "APP_HOST" "0.0.0.0"
+
+# S3: bucket e região (placeholders do .env.example são substituídos)
+if [[ -z "${S3_BUCKET:-}" || "$S3_BUCKET" == "nomeBucket" ]]; then
+    set_env "S3_BUCKET" "s3finsight"
+fi
+
+if [[ -z "${AWS_REGION:-}" || "$AWS_REGION" == "regiao" ]]; then
+    set_env "AWS_REGION" "us-east-1"
+fi
 
 # E-mail
 if [[ -z "${EMAIL_HOST:-}" ]]; then set_env "EMAIL_HOST" "smtp.gmail.com"; fi
@@ -499,6 +562,48 @@ Dockerfile
 EOF
 
 # ==========================================
+# DOCKERFILE DO IMPORTADOR (JavaApache)
+# ==========================================
+# O jar é compilado dentro do Docker (multi-stage): a EC2 não precisa de
+# Java nem Maven, e o jar sempre reflete o código da branch.
+
+HAS_IMPORTER=false
+if [[ -f "$IMPORT_DIR/pom.xml" ]]; then
+    HAS_IMPORTER=true
+
+    cat > "$IMPORT_DIR/Dockerfile" <<'EOF'
+FROM maven:3.9-amazoncorretto-21 AS build
+
+WORKDIR /build
+
+COPY pom.xml .
+RUN mvn -q -B dependency:go-offline || true
+
+COPY src ./src
+RUN mvn -q -B -DskipTests package
+
+FROM amazoncorretto:21
+
+WORKDIR /app
+
+COPY --from=build /build/target/JavaApache-1.0-SNAPSHOT.jar app.jar
+
+# Sem argumento: varre o bucket S3, importa as planilhas novas e encerra.
+ENTRYPOINT [ "java", "-jar", "app.jar" ]
+EOF
+
+    cat > "$IMPORT_DIR/.dockerignore" <<'EOF'
+target
+.idea
+Dockerfile
+.dockerignore
+src/main/java/school/sptech/dados
+EOF
+else
+    echo "AVISO: $IMPORT_DIR/pom.xml não encontrado; importador não será configurado."
+fi
+
+# ==========================================
 # PREPARAR ARMAZENAMENTO DO MYSQL
 # ==========================================
 
@@ -529,6 +634,12 @@ docker build -t "$DB_IMAGE" "$DB_DIR"
 echo ""
 echo "Construindo imagem FinSight..."
 docker build -t "$APP_IMAGE" "$PROJECT_DIR"
+
+if [[ "$HAS_IMPORTER" == true ]]; then
+    echo ""
+    echo "Construindo imagem do importador ($IMPORT_IMAGE)..."
+    docker build -t "$IMPORT_IMAGE" "$IMPORT_DIR"
+fi
 
 # ==========================================
 # RECRIAR CONTAINER DO BANCO
@@ -614,6 +725,30 @@ fi
 
 echo "MySQL inicializado!"
 
+# Tabela de controle do importador (idempotente). Em banco novo o SQL inicial já
+# a cria; em banco que já existia ela pode estar faltando.
+if [[ "$HAS_IMPORTER" == true ]]; then
+    if docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$DB_CONTAINER" \
+        mysql -h127.0.0.1 -uroot "$DB_DATABASE" <<'SQL'
+CREATE TABLE IF NOT EXISTS importacao_planilha (
+    chave_objeto VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    hash_sha256 CHAR(64) NOT NULL UNIQUE,
+    importado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_importacao_planilha_usuario
+        FOREIGN KEY (usuario_id)
+        REFERENCES usuario(id)
+);
+SQL
+    then
+        echo "Tabela importacao_planilha verificada."
+    else
+        echo "AVISO: não foi possível criar/verificar a tabela importacao_planilha."
+        echo "       Confira se a tabela 'usuario' existe no banco '$DB_DATABASE'."
+    fi
+fi
+
 # ==========================================
 # RECRIAR CONTAINER DA APLICAÇÃO
 # ==========================================
@@ -640,6 +775,110 @@ if [[ "$APP_RUNNING" != true || "$APP_RESTARTS" -gt 0 ]]; then
     echo "ERRO: A aplicação não iniciou corretamente. Últimos logs:"
     docker logs --tail 60 "$APP_CONTAINER" || true
     exit 1
+fi
+
+# ==========================================
+# IMPORTADOR DE PLANILHAS (AGENDADO NO CRON)
+# ==========================================
+
+if [[ "$HAS_IMPORTER" == true ]]; then
+
+    # Variáveis do importador, derivadas do .env já preenchido. As credenciais
+    # AWS não ficam aqui: o script abaixo as busca na role da EC2 a cada execução.
+    {
+        printf 'S3_BUCKET=%s\n' "$S3_BUCKET"
+        printf 'AWS_REGION=%s\n' "$AWS_REGION"
+        printf 'USUARIO_BANCO=%s\n' "$DB_USER"
+        printf 'SENHA_BANCO=%s\n' "$DB_PASSWORD"
+        printf 'JDBC_URL=jdbc:mysql://%s:3306/%s?rewriteBatchedStatements=true\n' \
+            "$DB_CONTAINER" "$DB_DATABASE"
+    } > "$IMPORT_ENV_FILE"
+    chmod 600 "$IMPORT_ENV_FILE"
+
+    {
+        echo '#!/usr/bin/env bash'
+        echo '# Gerado por deploy-finsight.sh. Executa o importador uma vez e encerra o container.'
+        printf 'IMAGEM=%q\n' "$IMPORT_IMAGE"
+        printf 'REDE=%q\n' "$NETWORK"
+        printf 'ENV_FILE=%q\n' "$IMPORT_ENV_FILE"
+        printf 'NOME=%q\n' "$IMPORT_CONTAINER"
+        cat <<'EOF'
+set -Eeuo pipefail
+
+echo "=== $(date '+%F %T') Iniciando importação ==="
+
+# Evita duas importações simultâneas
+exec 9>/tmp/finsight-importacao.lock
+if ! flock -n 9; then
+    echo "Outra importação já está em andamento. Nada a fazer."
+    exit 0
+fi
+
+# Credenciais temporárias da role da EC2, lidas no host a cada execução.
+# (O container está uma rede docker além da instância e, por padrão, não
+# alcança o serviço de metadados; por isso as credenciais são repassadas.)
+IMDS="http://169.254.169.254/latest"
+AWS_ENV=()
+
+TOKEN="$(curl -s -m 3 -X PUT "$IMDS/api/token" \
+    -H 'X-aws-ec2-metadata-token-ttl-seconds: 120' || true)"
+
+if [[ -n "$TOKEN" ]]; then
+    ROLE="$(curl -s -m 3 -H "X-aws-ec2-metadata-token: $TOKEN" \
+        "$IMDS/meta-data/iam/security-credentials/" | head -n1 || true)"
+
+    if [[ -n "$ROLE" ]]; then
+        CREDS="$(curl -s -m 3 -H "X-aws-ec2-metadata-token: $TOKEN" \
+            "$IMDS/meta-data/iam/security-credentials/$ROLE" || true)"
+
+        campo() { sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" <<<"$CREDS" | head -n1; }
+
+        AWS_ACCESS_KEY_ID="$(campo AccessKeyId)"
+        AWS_SECRET_ACCESS_KEY="$(campo SecretAccessKey)"
+        AWS_SESSION_TOKEN="$(campo Token)"
+
+        if [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]]; then
+            export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+            # sem "=valor": o docker lê do ambiente e a chave não aparece no ps
+            AWS_ENV=(-e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN)
+        fi
+    fi
+fi
+
+if [[ "${#AWS_ENV[@]}" -eq 0 ]]; then
+    echo "AVISO: credenciais da role da EC2 não encontradas."
+    echo "       Confira se a instância tem um perfil IAM (ex.: LabInstanceProfile)."
+fi
+
+docker run --rm \
+    --name "$NOME" \
+    --network "$REDE" \
+    --env-file "$ENV_FILE" \
+    "${AWS_ENV[@]}" \
+    "$IMAGEM"
+
+echo "=== $(date '+%F %T') Importação finalizada ==="
+EOF
+    } > "$IMPORT_SCRIPT"
+    chmod 755 "$IMPORT_SCRIPT"
+
+    # Agendamento: /etc/cron.d é sobrescrito a cada deploy (sem entradas duplicadas)
+    cat > "$IMPORT_CRON_FILE" <<EOF
+# Gerado por deploy-finsight.sh - importação diária de planilhas do S3
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+$IMPORT_CRON_SCHEDULE root $IMPORT_SCRIPT >> $IMPORT_LOG 2>&1
+EOF
+    chmod 644 "$IMPORT_CRON_FILE"
+
+    echo ""
+    echo "Importador agendado ($IMPORT_CRON_SCHEDULE, horário UTC): $IMPORT_CRON_FILE"
+
+    if [[ "$RUN_IMPORT_NOW" == true ]]; then
+        echo ""
+        echo "Executando importação agora (RUN_IMPORT_NOW=true)..."
+        "$IMPORT_SCRIPT" 2>&1 | tee -a "$IMPORT_LOG" || echo "AVISO: a importação terminou com erro (veja acima)."
+    fi
 fi
 
 # ==========================================
@@ -687,6 +926,15 @@ echo "Porta interna: 3306"
 echo "Database: $DB_DATABASE"
 echo "Usuário: $DB_USER"
 echo "Credenciais completas (inclui senha root do MySQL): $ENV_FILE"
+
+if [[ "$HAS_IMPORTER" == true ]]; then
+    echo ""
+    echo "IMPORTADOR DE PLANILHAS:"
+    echo "Imagem: $IMPORT_IMAGE (rede $NETWORK)"
+    echo "Agendamento (cron, UTC): $IMPORT_CRON_SCHEDULE  ->  $IMPORT_CRON_FILE"
+    echo "Executar agora: sudo $IMPORT_SCRIPT"
+    echo "Log: $IMPORT_LOG"
+fi
 
 if [[ "$EMAIL_OK" != true ]]; then
     echo ""
