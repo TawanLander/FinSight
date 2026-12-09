@@ -65,10 +65,7 @@ async function deletar(id, idSolicitante) {
   }
 
   return bd.executarTransacao(async function (query) {
-    // Limpa registros que referenciam o usuário (FKs) antes de removê-lo
     await query("DELETE FROM token WHERE id_usuario = ?", [id]);
-    await query("DELETE FROM preferencias_usuario WHERE id_usuario = ?", [id]);
-    await query("DELETE FROM logs_auditoria WHERE id_usuario = ?", [id]);
     await query("DELETE FROM historico_upload WHERE id_usuario = ?", [id]);
     return query("DELETE FROM usuario WHERE id = ?", [id]);
   });
