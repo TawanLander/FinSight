@@ -36,7 +36,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers("/interno/**").permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource
                         .bearerTokenResolver(SecurityConfig::resolveToken)
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(SecurityConfig::authenticate)))
@@ -72,17 +74,17 @@ public class SecurityConfig {
     }
 
     private static String resolveToken(HttpServletRequest request) {
-        // 1) cookie gravado pelo Node no login
+
         var cookie = WebUtils.getCookie(request, "accessToken");
         if (cookie != null && StringUtils.hasText(cookie.getValue())) {
             return cookie.getValue();
         }
-        // 2) header accessToken (cabecalhos nao diferenciam maiusculas)
+
         String header = request.getHeader("accessToken");
         if (StringUtils.hasText(header)) {
             return header;
         }
-        // 3) Authorization: Bearer <token>
+
         String auth = request.getHeader("Authorization");
         if (StringUtils.hasText(auth) && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
             String token = auth.substring(7).trim();

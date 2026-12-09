@@ -32,6 +32,8 @@ public class Main {
             s3Builder.endpointOverride(URI.create(endpoint)).forcePathStyle(true);
         }
 
+        var notificador = new NotificadorS3(dotenv.get("S3_NOTIFY_URL"), dotenv.get("NOTIFY_TOKEN"));
+
         int falhas = 0;
         DBConnection db = new DBConnection();
         try (var dataSource = db.getBasicDataSource();
@@ -46,14 +48,27 @@ public class Main {
             System.out.println("Chaves a verificar: " + chaves.size());
 
             for (String chave : chaves) {
+                int usuarioId = 0;
                 try {
-                    importador.importar(chave, ImportadorS3.usuarioDaChave(chave));
+                    usuarioId = ImportadorS3.usuarioDaChave(chave);
+                    var resultado = importador.importar(chave, usuarioId);
+                    if (resultado.importada()) {
+                        notificador.registrarImportada(usuarioId, resultado.arquivo(), resultado.cotacoes());
+                    } else {
+                        notificador.registrarIgnorada(usuarioId);
+                    }
                 } catch (IOException | NoSuchAlgorithmException | RuntimeException erro) {
                     falhas++;
                     System.err.println("Falha ao importar " + chave + ": " + erro);
+                    if (usuarioId > 0) {
+                        String arquivo = erro instanceof ImportadorS3.FalhaImportacao falha ? falha.arquivo() : chave;
+                        notificador.registrarFalha(usuarioId, arquivo, String.valueOf(erro.getMessage()));
+                    }
                 }
             }
         }
+
+        notificador.enviar();
 
         if (falhas > 0) {
             System.err.println("Importação concluída com " + falhas + " falha(s).");
