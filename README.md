@@ -183,7 +183,7 @@ Grupo10/
   
    AMBIENTE_PROCESSO=desenvolvimento
 
-   Credenciais AWS
+   # Credenciais AWS
 
    S3_BUCKET=nomeBucket
    AWS_REGION=regiao
