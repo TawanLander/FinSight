@@ -175,6 +175,29 @@
         </form>
       </div>
 
+      <div class="painel-conteudo painel-empresa" id="painel-empresa" style="display: none;">
+        <h2 class="titulo-painel">Dados da empresa</h2>
+
+        <form id="form-empresa" onsubmit="event.preventDefault(); salvarAlteracoesEmpresa();">
+          <div class="grade-campos">
+            <div class="grupo-campo">
+              <label for="empresa-nome" class="rotulo-campo">Nome da empresa</label>
+              <input type="text" id="empresa-nome" class="campo-texto" disabled required>
+            </div>
+
+            <div class="grupo-campo">
+              <label for="empresa-cnpj" class="rotulo-campo">CNPJ</label>
+              <input type="text" id="empresa-cnpj" class="campo-texto" placeholder="00.000.000/0000-00" disabled required>
+            </div>
+          </div>
+
+          <div class="acoes-formulario">
+            <button type="button" id="btn-editar-empresa" class="btn btn-primario" onclick="editarEmpresa()">Editar empresa</button>
+            <button type="submit" id="btn-salvar-empresa" class="btn btn-primario" style="display: none;">Salvar alterações</button>
+          </div>
+        </form>
+      </div>
+
       <div class="painel-conteudo painel-codigo-empresa" id="painel-codigo-empresa" style="display: none;">
         <h2 class="titulo-painel">Código da empresa</h2>
         <p class="descricao-codigo-empresa">
@@ -243,8 +266,27 @@
         </div>
       </div>
 
+      <section class="painel-conteudo painel-perigo-empresa" id="painel-excluir-empresa" style="display: none;">
+        <h2 class="titulo-painel">Zona de perigo</h2>
+        <p>Excluir a empresa remove definitivamente seus dados e o acesso de todos os usuários vinculados.</p>
+        <button type="button" class="btn btn-excluir-empresa" onclick="abrirModalExclusaoEmpresa()">Excluir empresa</button>
+      </section>
+
     </main>
 
+  </div>
+
+  <div id="modal-exclusao-empresa" class="modal-exclusao-empresa" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="caixa-modal-exclusao">
+      <h2>Confirmar exclusão da empresa</h2>
+      <p>Essa ação é permanente. Para confirmar, digite <strong>deletar</strong> no campo abaixo.</p>
+      <label for="confirmacao-exclusao-empresa" class="rotulo-campo">Digite a palavra de confirmação</label>
+      <input type="text" id="confirmacao-exclusao-empresa" class="campo-texto" autocomplete="off">
+      <div class="acoes-modal-exclusao">
+        <button type="button" class="btn btn-modal-cancelar-empresa" onclick="fecharModalExclusaoEmpresa()">Cancelar</button>
+        <button type="button" id="btn-confirmar-exclusao-empresa" class="btn btn-excluir-empresa" onclick="deletarEmpresa()" disabled>Excluir empresa</button>
+      </div>
+    </div>
   </div>
 
 </body>

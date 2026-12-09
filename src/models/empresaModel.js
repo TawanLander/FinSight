@@ -51,10 +51,34 @@ async function deletar(id) {
     return result.affectedRows > 0;
 }
 
+async function atualizar(id, nome, cnpj) {
+    const campos = [];
+    const valores = [];
+
+    if (nome !== null && nome !== undefined) {
+        campos.push('nome = ?');
+        valores.push(nome);
+    }
+    if (cnpj !== null && cnpj !== undefined) {
+        campos.push('cnpj = ?');
+        valores.push(cnpj);
+    }
+
+    if (campos.length === 0) return false;
+
+    valores.push(id);
+    const result = await bd.executar(
+        `UPDATE empresa SET ${campos.join(', ')} WHERE id = ?`,
+        valores
+    );
+    return result.affectedRows > 0;
+}
+
 module.exports = {
     cadastrar,
     me,
     findByCodigo,
     findByCnpj,
-    deletar
+    deletar,
+    atualizar
 };

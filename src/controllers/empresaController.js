@@ -109,25 +109,33 @@ async function deletar(req, res) {
 }
 
 async function atualizar(req, res) {
-    const usuario = authModel.findById(req.usuario.id);
+    const usuario = await authModel.findById(req.usuario.id);
     if (!usuario) {
         return res.status(401).json({ erro: 'Usuário não autenticado' });
     }
     if(usuario.acesso !== 'dono') return res.status(403).json({ erro: 'Apenas o dono da empresa pode atualizá-la' });
 
-    const { nome, cnpj } = req.body;
+    let { nome, cnpj } = req.body || {};
     if (!nome && !cnpj) {
         return res.status(400).json({ erro: 'Pelo menos um campo (nome ou cnpj) deve ser fornecido para atualização' });
     }
-    if(nome != undefined && cnpj != undefined) {
-        await empresaModel.atualizar(usuario.id_empresa, nome, cnpj);
-    } else if(nome !== undefined) {
-        await empresaModel.atualizar(usuario.id_empresa, nome, null);
-    } else if(cnpj !== undefined) {
-        await empresaModel.atualizar(usuario.id_empresa, null, cnpj);
+    if (cnpj !== undefined) {
+        cnpj = String(cnpj).replace(/\D/g, '');
+        if (cnpj.length !== 14) {
+            return res.status(400).json({ erro: 'CNPJ deve conter 14 dígitos' });
+        }
     }
 
-    return res.status(204).end();
+    try {
+        await empresaModel.atualizar(usuario.id_empresa, nome, cnpj);
+        return res.status(204).end();
+    } catch (erro) {
+        if (erro.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ erro: 'CNPJ já cadastrado' });
+        }
+        console.error(erro);
+        return res.status(500).json({ erro: 'Erro ao atualizar empresa' });
+    }
 }
 
 module.exports = {
