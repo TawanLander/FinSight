@@ -28,7 +28,7 @@ CREATE TABLE
         estado_civil VARCHAR(20),
         genero VARCHAR(30),
         UNIQUE KEY uk_usuario_email (email),
-        CONSTRAINT fk_usuario_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id)
+        CONSTRAINT fk_usuario_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id) ON DELETE CASCADE
     );
 
 CREATE TABLE
@@ -37,7 +37,7 @@ CREATE TABLE
         id_usuario INT,
         token VARCHAR(1000),
         data_expiracao DATETIME,
-        CONSTRAINT fk_token_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id)
+        CONSTRAINT fk_token_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id) ON DELETE CASCADE
     );
 
 CREATE TABLE
@@ -50,8 +50,8 @@ CREATE TABLE
         data_hora_envio DATETIME,
         status_processamento VARCHAR(50),
         motivo_falha VARCHAR(200),
-        CONSTRAINT fk_historico_upload_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id),
-        CONSTRAINT fk_historico_upload_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id)
+        CONSTRAINT fk_historico_upload_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id) ON DELETE CASCADE,
+        CONSTRAINT fk_historico_upload_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id) ON DELETE CASCADE
     );
 
 CREATE TABLE
@@ -62,7 +62,7 @@ CREATE TABLE
             usuario_id INT NOT NULL,
             hash_sha256 CHAR(64) NOT NULL UNIQUE,
             importado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            CONSTRAINT fk_importacao_planilha_usuario FOREIGN KEY (usuario_id) REFERENCES usuario (id)
+            CONSTRAINT fk_importacao_planilha_usuario FOREIGN KEY (usuario_id) REFERENCES usuario (id) ON DELETE CASCADE
     );
 
 CREATE TABLE
@@ -98,7 +98,7 @@ CREATE TABLE
         idEmpresa INT,
         idTicket INT,
         dt_inclusao DATETIME DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT fk_carteira_empresa FOREIGN KEY (idEmpresa) REFERENCES empresa (id),
+        CONSTRAINT fk_carteira_empresa FOREIGN KEY (idEmpresa) REFERENCES empresa (id) ON DELETE CASCADE,
         CONSTRAINT fk_carteira_ticket FOREIGN KEY (idTicket) REFERENCES tickets (id),
         CONSTRAINT uk_carteira_empresa_ticket UNIQUE (idEmpresa, idTicket)
     );
@@ -114,7 +114,7 @@ CREATE TABLE
         dt_criacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         dt_atualizacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT fk_anotacao_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id) ON DELETE CASCADE,
-        CONSTRAINT fk_anotacao_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id),
+        CONSTRAINT fk_anotacao_empresa FOREIGN KEY (id_empresa) REFERENCES empresa (id) ON DELETE CASCADE,
         CONSTRAINT fk_anotacao_ticket FOREIGN KEY (id_ticket) REFERENCES tickets (id) ON DELETE SET NULL,
         INDEX idx_anotacao_usuario (id_usuario, dt_atualizacao)
     );

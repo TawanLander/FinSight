@@ -48,7 +48,7 @@ async function carregarPerfil() {
 
     bloquearCampos();
 
-    await carregarCodigoEmpresa();
+    await carregarEmpresa(usuario.acesso === "dono");
   } catch (erro) {
     console.error("Erro ao carregar perfil:", erro);
     mostrarPopup(erro.message || "Não foi possível carregar o perfil.", false);
@@ -82,6 +82,140 @@ async function carregarCodigoEmpresa() {
   } catch (erro) {
     console.error("Erro ao carregar código da empresa:", erro);
   }
+}
+
+async function carregarEmpresa(ehDono) {
+  const painelEmpresa = document.getElementById("painel-empresa");
+  const painelCodigo = document.getElementById("painel-codigo-empresa");
+  const painelExclusao = document.getElementById("painel-excluir-empresa");
+
+  if (!ehDono) {
+    painelEmpresa.style.display = "none";
+    painelCodigo.style.display = "none";
+    painelExclusao.style.display = "none";
+    return;
+  }
+
+  try {
+    const resposta = await fetch("/empresa", { method: "GET", credentials: "same-origin" });
+    if (resposta.status === 401) {
+      mostrarPopup("Sua sessão expirou. Faça login novamente.", false, "Sessão expirada");
+      window.location.href = "autenticacao.html";
+      return;
+    }
+    if (!resposta.ok) throw new Error("Não foi possível carregar os dados da empresa.");
+
+    const empresa = await resposta.json();
+    document.getElementById("empresa-nome").value = empresa.nome || "";
+    document.getElementById("empresa-cnpj").value = formatarCNPJ(empresa.cnpj || "");
+    painelEmpresa.style.display = "block";
+    painelExclusao.style.display = "block";
+
+    if (empresa.codigo) {
+      document.getElementById("valor-codigo-empresa").textContent = empresa.codigo;
+      painelCodigo.style.display = "block";
+    }
+  } catch (erro) {
+    console.error("Erro ao carregar dados da empresa:", erro);
+    mostrarPopup(erro.message || "Não foi possível carregar a empresa.", false);
+  }
+}
+
+function editarEmpresa() {
+  document.getElementById("empresa-nome").disabled = false;
+  document.getElementById("empresa-cnpj").disabled = false;
+  document.getElementById("btn-editar-empresa").style.display = "none";
+  document.getElementById("btn-salvar-empresa").style.display = "inline-block";
+}
+
+function bloquearCamposEmpresa() {
+  document.getElementById("empresa-nome").disabled = true;
+  document.getElementById("empresa-cnpj").disabled = true;
+  document.getElementById("btn-editar-empresa").style.display = "inline-block";
+  document.getElementById("btn-salvar-empresa").style.display = "none";
+}
+
+async function salvarAlteracoesEmpresa() {
+  const nome = document.getElementById("empresa-nome").value.trim();
+  const cnpj = document.getElementById("empresa-cnpj").value.replace(/\D/g, "");
+  if (!nome || cnpj.length !== 14) {
+    mostrarPopup("Informe o nome e um CNPJ válido com 14 dígitos.", false);
+    return;
+  }
+
+  try {
+    const resposta = await fetch("/empresa", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nome, cnpj }),
+    });
+    const resultado = resposta.status === 204 ? {} : await resposta.json();
+    if (resposta.status === 401) {
+      mostrarPopup("Sua sessão expirou. Faça login novamente.", false, "Sessão expirada");
+      window.location.href = "autenticacao.html";
+      return;
+    }
+    if (!resposta.ok) throw new Error(resultado.erro || resultado.error || "Não foi possível atualizar a empresa.");
+
+    document.getElementById("empresa-cnpj").value = formatarCNPJ(cnpj);
+    bloquearCamposEmpresa();
+    mostrarPopup("Empresa atualizada com sucesso!", true);
+  } catch (erro) {
+    console.error("Erro ao atualizar empresa:", erro);
+    mostrarPopup(erro.message || "Erro ao atualizar a empresa.", false);
+  }
+}
+
+function abrirModalExclusaoEmpresa() {
+  const modal = document.getElementById("modal-exclusao-empresa");
+  const campo = document.getElementById("confirmacao-exclusao-empresa");
+  campo.value = "";
+  document.getElementById("btn-confirmar-exclusao-empresa").disabled = true;
+  modal.classList.add("visivel");
+  modal.setAttribute("aria-hidden", "false");
+  campo.focus();
+}
+
+function fecharModalExclusaoEmpresa() {
+  const modal = document.getElementById("modal-exclusao-empresa");
+  modal.classList.remove("visivel");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+async function deletarEmpresa() {
+  const confirmacao = document.getElementById("confirmacao-exclusao-empresa").value.trim().toLowerCase();
+  if (confirmacao !== "deletar") return;
+
+  const botao = document.getElementById("btn-confirmar-exclusao-empresa");
+  botao.disabled = true;
+  try {
+    const resposta = await fetch("/empresa", { method: "DELETE", credentials: "same-origin" });
+    const resultado = resposta.status === 204 ? {} : await resposta.json();
+    if (resposta.status === 401) {
+      mostrarPopup("Sua sessão expirou. Faça login novamente.", false, "Sessão expirada");
+      window.location.href = "autenticacao.html";
+      return;
+    }
+    if (!resposta.ok) throw new Error(resultado.erro || resultado.error || "Não foi possível excluir a empresa.");
+
+    fecharModalExclusaoEmpresa();
+    mostrarPopup("Empresa excluída com sucesso. Faça login novamente.", true);
+    setTimeout(() => { window.location.href = "autenticacao.html"; }, 1500);
+  } catch (erro) {
+    botao.disabled = false;
+    console.error("Erro ao excluir empresa:", erro);
+    mostrarPopup(erro.message || "Erro ao excluir a empresa.", false);
+  }
+}
+
+function formatarCNPJ(valor) {
+  const numeros = String(valor).replace(/\D/g, "").slice(0, 14);
+  if (numeros.length > 12) return `${numeros.slice(0, 2)}.${numeros.slice(2, 5)}.${numeros.slice(5, 8)}/${numeros.slice(8, 12)}-${numeros.slice(12)}`;
+  if (numeros.length > 8) return `${numeros.slice(0, 2)}.${numeros.slice(2, 5)}.${numeros.slice(5, 8)}/${numeros.slice(8)}`;
+  if (numeros.length > 5) return `${numeros.slice(0, 2)}.${numeros.slice(2, 5)}.${numeros.slice(5)}`;
+  if (numeros.length > 2) return `${numeros.slice(0, 2)}.${numeros.slice(2)}`;
+  return numeros;
 }
 
 async function copiarCodigoEmpresa() {
@@ -316,6 +450,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
   campoCelular.addEventListener("input", function () {
     campoCelular.value = formatarCelular(campoCelular.value);
+  });
+
+  const campoCNPJ = document.getElementById("empresa-cnpj");
+  const campoConfirmacao = document.getElementById("confirmacao-exclusao-empresa");
+  const botaoConfirmacao = document.getElementById("btn-confirmar-exclusao-empresa");
+
+  campoCNPJ.addEventListener("input", function () {
+    campoCNPJ.value = formatarCNPJ(campoCNPJ.value);
+  });
+
+  campoConfirmacao.addEventListener("input", function () {
+    botaoConfirmacao.disabled = campoConfirmacao.value.trim().toLowerCase() !== "deletar";
   });
 });
 

@@ -739,6 +739,7 @@ CREATE TABLE IF NOT EXISTS importacao_planilha (
     CONSTRAINT fk_importacao_planilha_usuario
         FOREIGN KEY (usuario_id)
         REFERENCES usuario(id)
+        ON DELETE CASCADE
 );
 SQL
     then
