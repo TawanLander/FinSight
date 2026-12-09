@@ -45,6 +45,35 @@ function deletar(req, res) {
         });
 }
 
+async function deletar(req, res) {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res
+        .status(400)
+        .json({ erro: "Identificador do arquivo inválido" });
+    }
+
+    const deletado = await historicoModel.deletar(id, req.usuario.id);
+
+    if (!deletado) {
+      return res
+        .status(404)
+        .json({ erro: "Arquivo não encontrado no histórico" });
+    }
+
+    return res
+      .status(200)
+      .json({ mensagem: "Arquivo excluído do histórico com sucesso" });
+  } catch (erro) {
+    console.error(erro);
+    return res
+      .status(500)
+      .json({ erro: "Erro ao excluir o arquivo do histórico" });
+  }
+}
+
 module.exports = {
     listar,
     registrar,

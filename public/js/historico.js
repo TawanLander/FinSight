@@ -286,4 +286,34 @@ async function carregarHistorico() {
     }
 }
 
+async function excluirArquivo(id) {
+    try {
+        const resposta = await fetch(`/historico/arquivos/${id}`, { method: "DELETE" });
+        const dados = await resposta.json().catch(function () {
+            return {};
+        });
+
+        if (!resposta.ok) {
+            throw new Error(dados.erro || "Não foi possível excluir o arquivo.");
+        }
+
+        mostrarPopup(dados.mensagem || "Arquivo excluído do histórico com sucesso", true);
+        carregarHistorico();
+    } catch (erro) {
+        console.error("Erro ao excluir arquivo:", erro);
+        mostrarPopup(erro.message || "Não foi possível excluir o arquivo.", false);
+    }
+}
+
+function confirmarExclusao(id, nomeArquivo) {
+    mostrarConfirmacao(
+        "Excluir arquivo",
+        `Tem certeza que deseja excluir "${nomeArquivo || "este arquivo"}" do histórico? Esta ação não pode ser desfeita.`,
+        "Excluir",
+        function () {
+            excluirArquivo(id);
+        }
+    );
+}
+
 document.addEventListener("DOMContentLoaded", carregarHistorico);

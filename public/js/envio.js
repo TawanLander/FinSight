@@ -16,7 +16,7 @@ function validarArquivo(arquivo) {
     const extensao = ultimoPonto >= 0 ? arquivo.name.slice(ultimoPonto).toLowerCase() : "";
 
     if (!EXTENSOES_PERMITIDAS.includes(extensao)) {
-        return "Formato inválido. Selecione um arquivo .xlsx, .xls ou .csv.";
+        return "Formato inválido. Selecione um arquivo .xlsx ou .xls";
     }
 
     if (arquivo.size > TAMANHO_MAXIMO_ARQUIVO) {
