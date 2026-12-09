@@ -180,6 +180,20 @@ Grupo10/
    EMAIL_PORT=465
    EMAIL_SENHA='sua senha de app aqui'
    EMAIL_USUARIO="Seu emailaqui."
+  
+   AMBIENTE_PROCESSO=desenvolvimento
+
+   Credenciais AWS
+
+   S3_BUCKET=nomeBucket
+   AWS_REGION=regiao
+   S3_INTERNAL_URL=internalUrlS3
+    
+   USUARIO_BANCO=DB_USER
+   SENHA_BANCO=DB_PASSWORD
+    
+   NOTIFY_TOKEN=randomToken
+   S3_NOTIFY_URL=S3_INTERNAL_URL
 
    ```
 
